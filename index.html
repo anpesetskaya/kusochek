@@ -208,6 +208,12 @@ function stats(db,f){
   const sold=done.filter(o=>!o.cancel);
   return{profit:r2(add([...ms],m=>month(db,m).profit)),rev:r2(add(done,o=>o.total)),n:sold.length,hours:r2(add(sold,o=>o.cost.hours)),cakes:Object.values(c).sort((a,b)=>b.profit-a.profit)};
 }
+// Группа вкусов: рецепты с одинаковым list, имя группы в listName. Цены лежат в каждом рецепте, поэтому расчёты о группах не знают.
+// solo: вкус остаётся в группе, но цена у него своя
+const PRICE=['unit','sizes','price','min','lt'];
+function setList(db,id,v){for(const r of db.recipes)if(r.list===id){if(v.listName)r.listName=v.listName;if(!r.solo)for(const k of PRICE)if(v[k]!==undefined)r[k]=JSON.parse(JSON.stringify(v[k]))}}
+// после слияния устройств у вкусов одной группы могли разойтись цены: побеждает последнее изменение
+function healLists(db){for(const id of new Set(db.recipes.map(r=>r.list).filter(Boolean))){const a=db.recipes.filter(r=>r.list===id&&!r.solo);if(a.length)setList(db,id,a.reduce((a,b)=>(b.lt||0)>(a.lt||0)?b:a))}}
 // Слияние записей с двух устройств относительно последней общей копии
 function merge(base,mine,their){
   const J=JSON.stringify,out={...their},L=['goods','recipes','orders','spend'],get=(o,k,id)=>(o?.[k]||[]).find(x=>x.id===id);
@@ -300,6 +306,14 @@ const many=r=>ladder(r).filter(x=>num(x.price)).length>0;
 const defQty=r=>many(r)?num((ladder(r).find(x=>num(x.qty)===num(r.yield))||ladder(r)[0]).qty):num(r.min)||r.yield;
 const qt=o=>`${o.n>1?o.n+' × ':''}${o.size?o.size+' ':''}${nf(o.qty)} ${UN[o.unit]}`;
 const listPrice=(r,d)=>r2(priceFor(r,d.qty)*(r.unit==='kg'?num(d.n)||1:1));
+const fam=r=>r.list?db.recipes.filter(x=>x.list===r.list):[],mates=r=>fam(r).filter(x=>!x.solo),shared=r=>!r.solo&&mates(r).length>1;
+const titleOf=r=>r.list&&r.listName!==r.name?`${r.listName} «${r.name}»`:r.name;
+const likeOf=r=>r.like?find('recipes',r.likeId)?.name||r.like:'';
+const groupName=r=>{const w=whatOf(r),used=n=>db.recipes.some(x=>x.list&&x.list!==r.list&&x.listName.toLowerCase()===n.toLowerCase());return !used(w)?w:!used(r.name)?r.name:r.name+' 2'};
+const whatOf=r=>r.listName||[[/чизкейк/i,'Чизкейк'],[/трайфл/i,'Трайфл'],[/капкейк/i,'Капкейк'],[/эклер/i,'Эклер'],[/макарон/i,'Макарон']].find(x=>x[0].test(r.name))?.[1]||(r.unit==='kg'?'Торт':r.name);
+const priceLine=r=>many(r)?ladder(r).filter(x=>num(x.price)).map(x=>`<span class="n">${x.name?esc(x.name):nf(num(x.qty))+' '+UN[r.unit]}: ${money(num(x.price))}</span>`).join(', '):num(r.price)?`${money(num(r.price))} за ${UN[r.unit]}`:'Цена не указана';
+// открытые заказы подхватывают новое название, размер и расходы. Сумма, о которой договорились, не меняется
+const touch=ids=>db.orders.forEach(o=>{const r=!o.done&&ids.includes(o.recipe)&&find('recipes',o.recipe);if(r){o.title=titleOf(r);o.unit=r.unit;o.size=nameAt(r,o.qty);o.cost=orderCost(db,o)}});
 const eff=d=>d.mode==='one'?{...d,sizes:[]}:d;
 const blank=()=>{let z='';try{z=Intl.DateTimeFormat().resolvedOptions().timeZone}catch{}
   const cur=z==='Europe/Minsk'?'BYN':/Almaty|Aqt|Oral|Qyzylorda|Qostanay|Atyrau/.test(z)?'KZT':/Kiev|Kyiv/.test(z)?'UAH':z==='Europe/Warsaw'?'PLN':'RUB';
@@ -316,13 +330,13 @@ let db,rev=0,tab='money',mon=today().slice(0,7),stack=[],dirty=false,busy=false,
 const KEY='skt:'+(tg?.initDataUnsafe?.user?.id||'demo');
 const local=()=>{try{localStorage.setItem(KEY,JSON.stringify({rev,dirty,sents,base:tg?base:null,data:db}))}catch{}};
 // window.SERVER ставит server.py. Без него данные лежат в облаке Telegram
-const VER='09.12.2026, 4',hasCloud=!!tg?.CloudStorage&&(tg.isVersionAtLeast?.('6.9')??false),cloud=hasCloud?cloudStore(tg.CloudStorage):null;
+const VER='09.12.2026, 5',hasCloud=!!tg?.CloudStorage&&(tg.isVersionAtLeast?.('6.9')??false),cloud=hasCloud?cloudStore(tg.CloudStorage):null;
 const api=window.SERVER?(method,body)=>fetch('/api/state',{method,body,headers:{Authorization:'tma '+tg.initData,'Content-Type':'application/json'}}):async(method,body)=>{
   if(!cloud)throw 'old';const v=method==='GET'?await cloud.get():await cloud.put(JSON.parse(body)),c=v.conflict;
   return{ok:!c,status:c?409:200,json:async()=>c||v}};
 function save(){dirty=!!tg;local();if(tg){clearTimeout(timer);timer=setTimeout(push,window.SERVER?300:900)}}
 // У каждой отправки свой id. Если ответ потерялся, повтор узнаёт свою же запись и не считает её чужой
-function join(j,b,own){db=clone(merge(own?j.data:b||{},db,j.data));base=j.data;rev=j.rev;sents=[];dirty=true}
+function join(j,b,own){db=clone(merge(own?j.data:b||{},db,j.data));healLists(db);base=j.data;rev=j.rev;sents=[];dirty=true}
 async function push(){
   if(busy||!dirty)return;busy=true;dirty=false;let wait=300;const snap=clone(db),id=uid();sents.push(id);dirty=true;local();dirty=false;
   try{
@@ -404,9 +418,19 @@ orders(){
   ${owe.length?`<div class="sec"><h2>Ждём доплату</h2><div>${owe.map(li).join('')}</div></div>`:''}${rest.length?`<div class="sec"><h2>Отданы</h2><div>${rest.slice(0,doneN).map(li).join('')}</div>${rest.length>doneN?`<button class="btn alt" data-act="moreDone">Показать ещё</button>`:''}</div>`:''}`;
 },
 recipes(){
-  return `<div class="top"><div class="bar"><h1>Рецепты и прайс</h1><button class="btn" data-act="open" data-v="start">Добавить</button></div></div>${db.recipes.length?`<div class="sec" style="padding-block:14px"><div class="chips"><button data-act="open" data-v="flavors">Ещё вкус по тем же ценам</button><button data-act="copyPrice">Скопировать прайс клиенту</button></div></div>`:''}<div class="sec"><div>${db.recipes.map(r=>{const like=r.like?`<br>Продукты как у «${esc(r.like)}», проверьте`:'';if(!r.items.length)return `<button class="row" data-act="open" data-v="recipe" data-id="${esc(r.id)}"><span><b>${esc(r.name)}</b><small>${many(r)?ladder(r).map(x=>`<span class="n">${x.name?esc(x.name):nf(x.qty)+' '+UN[r.unit]}: ${money(x.price)}</span>`).join(', '):`${money(r.price)} за ${UN[r.unit]}`}<br>Добавьте продукты, и посчитаем прибыль</small></span></button>`;if(many(r)){const z=ladder(r).filter(x=>num(x.price)).map(x=>{const c=costOf(db,r,x.qty,x.price);return{x,p:num(x.price)-c.total,h:c.hours}}),lo=Math.min(...z.map(q=>q.p)),hi=Math.max(...z.map(q=>q.p)),bad=z.filter(q=>num(db.set.rate)&&q.h&&q.p/q.h<num(db.set.rate));
-    return `<button class="row" data-act="open" data-v="recipe" data-id="${esc(r.id)}"><span><b>${esc(r.name)}</b><small>${z.map(q=>`<span class="n">${q.x.name?esc(q.x.name):nf(num(q.x.qty))+' '+UN[r.unit]}: ${money(q.x.price)}</span>`).join(', ')}${bad.length?`<br><span class="lost">Меньше вашей ставки за час${bad.length<z.length?': '+bad.map(q=>q.x.name?esc(q.x.name):nf(num(q.x.qty))+' '+UN[r.unit]).join(', '):''}</span>`:''}${like}</small></span><span class="r"><b class="${lo<0?'lost':''}">${z.length>1?`${money(lo)}<br>до ${money(hi)}`:money(lo)}</b><small>${lo<0?'есть убыток':'прибыль'}</small></span></button>`}
-    const y=num(r.yield)||1,tot=num(r.price)*y,c=costOf(db,r,y,tot),p=tot-c.total,low=num(db.set.rate)&&tot&&num(r.hours)&&p/num(r.hours)<num(db.set.rate);return `<button class="row" data-act="open" data-v="recipe" data-id="${esc(r.id)}"><span><b>${esc(r.name)}</b><small>${tot?`${money(r.price)} за ${UN[r.unit]}, расходы ${money(c.total/y)}`:'Цена не указана'}${low?'<br><span class="lost">Меньше вашей ставки за час</span>':''}${like}</small></span><span class="r"><b class="${p<0?'lost':''}">${tot?money(p):money(c.total)}</b><small>${tot?(p<0?'убыток':'прибыль')+' с '+nf(y)+' '+UN[r.unit]:'расходы'}</small></span></button>`}).join('')||'<p>Здесь будут ваши рецепты с ценами и прибылью. Начните с того, что заказывают чаще всего.</p>'}</div></div>`;
+  const row=(r,g)=>{
+    const like=r.like?`Состав пока как у «${esc(likeOf(r))}»`:'',price=!g?priceLine(r):r.solo?`Своя цена: ${priceLine(r)}`:'',b=(sub,val,cap)=>`<button class="row" data-act="open" data-v="recipe" data-id="${esc(r.id)}"><span><b>${esc(r.name)}</b><small>${[price,...sub,like].filter(Boolean).join('<br>')}</small></span>${val?`<span class="r">${val}<small>${cap}</small></span>`:''}</button>`;
+    if(!r.items.length)return b(['Добавьте продукты, и посчитаем прибыль']);
+    const z=(many(r)?ladder(r).filter(x=>num(x.price)):[{qty:num(r.yield)||1,price:num(r.price)*(num(r.yield)||1)}]).map(x=>{const c=costOf(db,r,x.qty,x.price);return{x,c:c.total,p:num(x.price)-c.total,h:c.hours}});
+    if(!num(z[0].x.price))return b([],`<b>${money(z[0].c)}</b>`,'расходы');
+    const lo=Math.min(...z.map(q=>q.p)),hi=Math.max(...z.map(q=>q.p)),bad=z.filter(q=>num(db.set.rate)&&q.h&&q.p/q.h<num(db.set.rate)),nm=q=>q.x.name?esc(q.x.name):nf(num(q.x.qty))+' '+UN[r.unit];
+    return b([bad.length?`<span class="lost">Меньше вашей ставки за час${bad.length<z.length?': '+bad.map(nm).join(', '):''}</span>`:''],`<b class="${lo<0?'lost':''}">${z.length>1?`${money(lo)}<br>до ${money(hi)}`:money(lo)}</b>`,lo<0?'есть убыток':'прибыль'+(many(r)?'':' с '+nf(num(r.yield)||1)+' '+UN[r.unit]));
+  };
+  const ids=[...new Set(db.recipes.map(r=>r.list).filter(Boolean))],solo=db.recipes.filter(r=>!r.list);
+  return `<div class="top"><div class="bar"><h1>Рецепты и прайс</h1><button class="btn" data-act="open" data-v="start">Добавить</button></div></div>
+  ${ids.map(id=>{const a=db.recipes.filter(r=>r.list===id),m=a.filter(r=>!r.solo),r=m[0]||a[0];return `<div class="sec"><h2>${esc(r.listName)}, ${a.length} ${plural(a.length,'вкус','вкуса','вкусов')}</h2>${m.length?`<div class="note"><p><b>${a.length===m.length?'Цена для всех вкусов':'Общая цена'}</b></p><p>${priceLine(r)}</p><button class="link" data-act="open" data-v="list" data-id="${esc(id)}">Изменить цены</button></div>`:''}<div>${a.map(x=>row(x,1)).join('')}</div>${a.some(x=>x.like)?'<small>Откройте вкус и поправьте состав, тогда его прибыль станет точной.</small>':''}<button class="btn alt" data-act="open" data-v="flavors" data-id="${esc(r.id)}">Добавить вкус</button></div>`}).join('')}
+  ${solo.map(x=>`<div class="sec" style="gap:0;padding-block:10px">${row(x)}<button class="link" data-act="open" data-v="flavors" data-id="${esc(x.id)}">Добавить вкусы: ${esc(x.name)}</button></div>`).join('')}
+  ${db.recipes.length?'<div class="sec"><button class="btn alt" data-act="copyPrice">Скопировать прайс клиенту</button></div>':'<div class="sec"><p>Здесь будут ваши рецепты с ценами и прибылью. Начните с того, что заказывают чаще всего.</p></div>'}`;
 },
 goods(){
   const g=(k,t)=>{const a=db.goods.filter(x=>x.kind===k).sort((a,b)=>a.name.localeCompare(b.name,'ru'));return a.length?`<div class="sec"><h2>${t}</h2><div>${a.map(x=>`<button class="row" data-act="open" data-v="good" data-id="${esc(x.id)}"><span><b>${esc(x.name)}</b><small>${nf(num(x.pack))} ${UN[x.unit]}${x.est?', цена примерная':''}</small></span><b class="r ${num(x.price)?'':'lost'}">${num(x.price)?money(x.price):'нет цены'}</b></button>`).join('')}</div></div>`:''};
@@ -476,15 +500,19 @@ function trial(d){
 let skipped=false; // «Заполню сама» действует до закрытия приложения
 const fresh=()=>!skipped&&!db.recipes.length&&!db.orders.length&&!db.spend.length&&!db.goods.length;
 const enter=()=>{stack=[];if(db.demo){db=blank();save()} // пример из старой версии больше не нужен
+  if(!db.groups){ // вкусы, скопированные в прошлых версиях, собираем в группы один раз
+    for(const r of db.recipes)if(r.like){const b=db.recipes.find(x=>x.name===r.like&&x.unit===r.unit);if(!b)continue;r.likeId=b.id;if(!r.list&&JSON.stringify([b.sizes,b.price])===JSON.stringify([r.sizes,r.price])){if(!b.list){b.listName=groupName(b);b.list=uid();b.lt=1}r.list=b.list;r.listName=b.listName;r.lt=b.lt}}
+    db.groups=1}
   if(fresh()){stack.push({n:'start',d:db.draft?clone(db.draft):V.start.init()});if(!db.draft)stack.push({n:'intro',d:{i:0}})}draw()};
 const keepDraft=d=>{if(fresh()){db.draft=clone(d);save()}};
+const PLAIN=/^(Бисквитный торт|Бенто-торт|Чизкейк|Трайфлы|Капкейки|Эклеры|Макарон)$/;
 const FLAV=['Творожный','Вишня-шоколад','Морковный','Ореховый','Красный бархат','Сникерс','Лимонный','Голубичный'];
 const mark=k=>{if(db.guide){db.guide[k]=1;if(['more','order','spend','cash'].every(x=>db.guide[x]))delete db.guide}};
 // Первые шаги после торта. Деньги последними: названная сумма уже включает записанные оплаты и закупки
 function guide(){
   if(!db.guide)return null;const k=db.guide,n=db.orders.length,op=db.orders.some(o=>!o.done);
   return [{k:'recipe',ok:1,t:'Первый рецепт посчитан'},
-    {k:'more',ok:k.more,t:'Добавьте остальные вкусы',s:'Если цены те же, хватит отметить названия.',v:'flavors',b:'Выбрать вкусы',l:'Других вкусов нет'},
+    {k:'more',ok:k.more,t:'Добавьте остальные вкусы',s:'Лимонный, шоколадный, морковный по одной цене? Отметьте названия, вводить всё заново не нужно.',v:'flavors',b:'Выбрать вкусы',l:'Других вкусов нет'},
     {k:'order',ok:k.order,t:n?`Записано заказов: ${n}. Есть ещё?`:'Запишите заказы, которые ещё не отдали',s:'Важны все, по которым уже взяли предоплату: эти деньги пока не ваши.',v:'order',b:n?'Записать ещё заказ':'Записать заказ',l:n?'Это все заказы':'Сейчас нет заказов'},
     {k:'spend',ok:k.spend,t:op?'Уже купили продукты на эти заказы?':'Запишите последнюю закупку',s:'Достаточно суммы с чека.',v:'spend',b:'Записать закупку',l:op?'Ещё не покупала':'Закупок пока не было'},
     {k:'cash',ok:k.cash,t:'Сколько денег с заказов у вас сейчас?',s:'Наличные и карта. Можно примерно.',v:'cash',b:'Указать сумму',l:'Не знаю, укажу позже'}];
@@ -498,6 +526,10 @@ function guideHtml(a){
 /* ---------- экраны ---------- */
 const find=(k,id)=>db[k].find(x=>x.id===id),clone=x=>JSON.parse(JSON.stringify(x));
 const START=[['Мука','g',1000],['Сахар','g',1000],['Масло сливочное','g',180],['Яйцо','pcs',10],['Сливки 33%','ml',1000],['Творожный сыр','g',500],['Шоколад','g',1000],['Коробка','pcs',1,1],['Подложка','pcs',1,1]];
+const priceEditor=d=>`<div class="chips" role="group" aria-label="Как считать цену"><button data-act="mode" data-v="one" aria-pressed="${d.mode==='one'}">Одна цена за ${UN[d.unit]}</button><button data-act="mode" data-v="sizes" aria-pressed="${d.mode==='sizes'}">${d.unit==='kg'?'Цена за размер':'Цена за набор'}</button></div>
+    ${d.mode==='one'?F('price',`Цена за ${UN[d.unit]}`,d.price,{u:cur()}):`${d.sizes.map((x,i)=>`<div class="size">${F(`sizes.${i}.qty`,x.name?esc(x.name):d.unit==='kg'?'Вес':'Штук',x.qty,{u:UN[d.unit]})}${F(`sizes.${i}.price`,'Цена за всё',x.price,{u:cur()})}<button class="ic" data-act="rm" data-k="sizes" data-i="${i}" aria-label="Убрать размер">${svg('x')}</button><details><summary>${d.unit==='kg'?'Название, часы, упаковка':'Название'}</summary><div>${F(`sizes.${i}.name`,'Название',x.name,{t:1,p:'Например, Бенто'})}${d.unit==='kg'?`<div class="two">${F(`sizes.${i}.hours`,'Часов работы',x.hours,{u:'ч',p:inNum(d.hours)||'как в рецепте'})}${F(`sizes.${i}.pack`,'Упаковка',x.pack,{u:cur(),p:'как в рецепте'})}</div><small>Если пусто, возьмём из рецепта.</small>`:''}</div></details></div>`).join('')}
+    <div class="chips"><button data-act="addSize">Добавить ${d.unit==='kg'?'размер':'набор'}</button>${d.unit==='kg'&&!d.sizes.some(x=>num(x.qty)&&num(x.qty)<1)?'<button data-act="addSize" data-v="bento">Добавить бенто</button>':''}</div>`}
+    ${d.unit==='pcs'?F('min','Заказ от',d.min||'',{u:'шт',p:'1'}):''}`;
 const V={
 intro:{
   init:()=>({i:0}),live:()=>'',
@@ -557,10 +589,20 @@ cash:{
   },
   html(d){return form(head('Сколько денег сейчас'),`<div class="sec"><p>Сложите наличные и деньги на карте, которые пришли за заказы. Личные не считайте. Можно примерно.</p>${F('now','Всего на сегодня',d.now,{u:cur(),p:'0'})}<div data-live style="display:grid;gap:12px">${this.live(d)}</div></div>`,`<button class="btn" data-act="saveCash">Сохранить сумму</button>`)}},
 flavors:{
-  init:id=>({from:id||(db.recipes.find(r=>many(r))||db.recipes[0])?.id||'',set:[],own:''}),live:()=>'',
+  init(id){const r=find('recipes',id)||db.recipes[0];return{from:r?.id||'',set:[],own:'',base:''}},live:()=>'',
   html(d){const r=find('recipes',d.from);if(!r)return form(head('Другие вкусы'),'<div class="sec"><p>Сначала добавьте первый рецепт.</p></div>','<button class="btn" data-act="back">Назад</button>');
-    const a=FLAV.filter(n=>!db.recipes.some(x=>x.name.toLowerCase()===n.toLowerCase()));
-    return form(head('Вкусы по тем же ценам'),`<div class="sec">${db.recipes.length>1?S('from','У чего взять цены и размеры',d.from,db.recipes.map(x=>[x.id,x.name])):`<p>Цены и размеры возьмём как у «${esc(r.name)}».</p>`}<div class="chips" role="group" aria-label="Вкусы">${a.map(n=>`<button data-act="flav" data-v="${n}" aria-pressed="${d.set.includes(n)}">${n}</button>`).join('')}</div>${F('own','Свои вкусы через запятую',d.own,{t:1,p:'Банан-карамель, фисташка'})}<p class="note">Продукты тоже скопируем, поэтому прибыль сначала примерная. Позже откройте вкус и поправьте состав.</p></div>`,`<button class="btn" data-act="saveFlav">Добавить вкусы</button>`)}},
+    const f=fam(r),ask=!r.list&&PLAIN.test(r.name),has=[r,...f].map(x=>x.name.toLowerCase()),chip=(act,on)=>n=>`<button data-act="${act}" data-v="${n}" aria-pressed="${on(n)}">${n}</button>`;
+    return form(head(r.list?`${esc(r.listName)}: новые вкусы`:`Вкусы: ${esc(r.name)}`),`<div class="sec"><div class="note"><p><b>Цена у новых вкусов будет такая же</b></p><p>${priceLine(r)}</p></div></div>
+    ${ask?`<div class="sec"><h2>Какой вкус вы уже посчитали?</h2><div class="chips" role="group" aria-label="Первый вкус">${FLAV.map(chip('base',n=>d.base===n)).join('')}</div>${F('base','Или впишите свой',d.base,{t:1,p:'Например, ванильный'})}</div>`:''}
+    <div class="sec"><h2>${ask?'А какие ещё есть?':'Какие вкусы добавить?'}</h2><div class="chips" role="group" aria-label="Вкусы">${FLAV.filter(n=>!has.includes(n.toLowerCase())&&n!==d.base).map(chip('flav',n=>d.set.includes(n))).join('')}</div>${F('own','Свои, через запятую',d.own,{t:1,p:'Банан-карамель, фисташка'})}${f.length>1?S('from','Состав скопировать у вкуса',d.from,f.map(x=>[x.id,x.name])):''}<small>Продукты скопируем, потом поправите состав у каждого вкуса.</small></div>`,`<button class="btn" data-act="saveFlav">Добавить вкусы</button>`)}},
+list:{
+  init(id){const r=db.recipes.find(x=>x.list===id&&!x.solo);return{...clone({unit:r.unit,sizes:r.sizes||[],price:r.price,min:r.min,hours:''}),list:id,solo:0,name:r.listName,mode:many(r)?'sizes':'one'}},
+  live(d){ // при одной цене вкусы приносят разное: показываем самый слабый и самый выгодный
+    const e=eff(d),a=mates(d).filter(r=>r.items.length&&!r.like),z=many(e)?ladder(e).filter(x=>num(x.price)):num(d.price)?[{qty:d.unit==='kg'?1:num(d.min)||1,price:num(d.price)*(d.unit==='kg'?1:num(d.min)||1)}]:[];
+    if(!z.length)return '';
+    if(a.length<2)return '<p class="m">Поправьте состав вкусов, и покажем, какой выгоднее.</p>';
+    return `<h2>Какой вкус выгоднее</h2><div>${z.map(x=>{const v=a.map(r=>({n:r.name,p:num(x.price)-costOf(db,{...r,sizes:e.sizes},x.qty,x.price).total})).sort((a,b)=>a.p-b.p),l=v[0],h=v.at(-1);return `<div class="sum"><span><b>${szl(x,d.unit)}</b><br><small>${h.p-l.p<.01?'одинаково':((lo,hi)=>`меньше всего ${lo.length>2?'у большинства':lo.map(esc).join(', ')}, больше всего ${hi.length>2?'у остальных':hi.map(esc).join(', ')}`)(v.filter(q=>q.p-l.p<.01).map(q=>q.n),v.filter(q=>h.p-q.p<.01).map(q=>q.n))}</small></span><b class="n ${l.p<0?'lost':''}">${h.p-l.p<.01?money(l.p):`${money(l.p)}<br>до ${money(h.p)}`}</b></div>`}).join('')}</div>${mates(d).some(r=>r.like)?'<small>Вкусы, где состав ещё не поправлен, не сравниваем.</small>':''}`},
+  html(d){const a=mates(d);return form(head(`Цены: ${esc(d.name)}`,`<p>Поменяются сразу у всех: ${a.map(r=>esc(r.name)).join(', ')}.</p>`),`<div class="sec">${priceEditor(d)}</div><div class="sec" data-live>${this.live(d)}</div><div class="sec">${F('name','Название группы',d.name,{t:1,p:'Торт'})}<small>В заказах, о которых уже договорились, сумма останется прежней.</small></div>`,`<button class="btn" data-act="saveList">Сохранить для всех вкусов</button>`)}},
 fix:{
   init:id=>{const o=find('orders',id);return{id,client:o.client,note:o.note,done:o.done}},live:()=>'',
   html:d=>form(head('Отданный заказ'),`<div class="sec">${F('client','Клиент',d.client,{t:1})}${F('done','Когда отдали',d.done,{t:'date'})}${F('note','Заметка',d.note,{t:1})}<small>Расходы и прибыль останутся прежними.</small></div>`,'<button class="btn" data-act="saveFix">Сохранить</button>')},
@@ -574,7 +616,7 @@ recipe:{
     d.sel=Math.min(d.sel,a.length-1);const x=a[d.sel],t=num(x.price),c=costOf(db,d,x.qty,t),pr=t-c.total,p=sizePrices(db,d,x.qty);
     return `<h2>Что остаётся с каждого размера</h2><div>${a.map((x,i)=>{const t=num(x.price),c=costOf(db,d,x.qty,t),p=t-c.total,low=num(db.set.rate)&&c.hours&&p/c.hours<num(db.set.rate);return `<button class="row" data-act="sel" data-i="${i}" aria-pressed="${i===d.sel}"><span><b>${szl(x,d.unit)}</b><small>цена ${money(t)}, расходы ${money(c.total)}</small></span><span class="r"><b class="${p<0?'lost':''}">${money(p)}</b><small class="${low?'lost':''}">${c.hours?money(p/c.hours)+' в час':'часы не указаны'}</small></span></button>`}).join('')}</div>
     <h2>${szl(x,d.unit)}: ${pr<0?`доплачиваете ${money(-pr)}`:`остаётся ${money(pr)}`}</h2>${cake(layers(c,t).filter(x=>x.v>0||x.own),t)}${pr<0?'<p>Пунктир показывает вашу цену: она ниже расходов.</p>':''}
-    <div><div class="sum"><span>Ниже этой цены убыток</span><b>${money(p.zero)}</b></div>${c.hours&&num(db.set.rate)?`<div class="sum"><span>С оплатой ваших часов<br><small>${nf(c.hours)} ч по ${money(num(db.set.rate))}</small></span><b>${money(p.rec)}</b></div>`:''}</div>${c.hours&&num(db.set.rate)&&p.rec>t?`<button class="btn alt" data-act="recSize">Поставить ${money(p.rec)} за этот размер</button>`:''}${tail}`;
+    <div><div class="sum"><span>Ниже этой цены убыток</span><b>${money(p.zero)}</b></div>${c.hours&&num(db.set.rate)?`<div class="sum"><span>С оплатой ваших часов<br><small>${nf(c.hours)} ч по ${money(num(db.set.rate))}</small></span><b>${money(p.rec)}</b></div>`:''}</div>${c.hours&&num(db.set.rate)&&p.rec>t&&!shared(d)?`<button class="btn alt" data-act="recSize">Поставить ${money(p.rec)} за этот размер</button>`:''}${tail}`;
   },
   live(d){
     const y=num(d.yield),tot=num(d.price)*(y||1),u=UN[d.unit];let c=costOf(db,eff(d),y||1,tot),p,pr;
@@ -585,19 +627,15 @@ recipe:{
     if(d.mode==='sizes')return this.table(d,tail);
     d=eff(d);c=costOf(db,d,y,tot);p=prices(db,d);pr=tot-c.total;
     return (tot?`<h2 class="${pr<0?'lost':''}">${pr<0?`Вы доплачиваете ${money(-pr)}`:`Остаётся ${money(pr)} из ${money(tot)}`}</h2>${cake(layers(c,tot).filter(x=>x.v>0||x.own),tot)}<p>${pr<0?'Пунктир показывает вашу цену: она ниже расходов.':`${nf(pr/tot*100,0)}% от цены, ${perHour(pr,c.hours)}.`}</p>`:`<h2>Расходы ${money(c.total)}</h2>${cake(layers(c,c.total).slice(0,4).filter(x=>x.v))}`)
-     +`<div><div class="sum"><span>Ниже этой цены убыток</span><b>${money(p.zero)} за ${u}</b></div>${c.hours&&num(db.set.rate)?`<div class="sum"><span>С оплатой ваших часов<br><small>${money(num(db.set.rate))} в час, если делать ${nf(y)} ${u}</small></span><b>${money(p.rec)} за ${u}</b></div>`:''}</div>${c.hours?num(db.set.rate)&&p.rec>num(d.price)?`<button class="btn alt" data-act="rec">Поставить ${money(p.rec)}</button>`:'':'<small>Укажите часы, и покажем, сколько выходит за час.</small>'}${tail}`;
+     +`<div><div class="sum"><span>Ниже этой цены убыток</span><b>${money(p.zero)} за ${u}</b></div>${c.hours&&num(db.set.rate)?`<div class="sum"><span>С оплатой ваших часов<br><small>${money(num(db.set.rate))} в час, если делать ${nf(y)} ${u}</small></span><b>${money(p.rec)} за ${u}</b></div>`:''}</div>${c.hours?num(db.set.rate)&&p.rec>num(d.price)&&!shared(d)?`<button class="btn alt" data-act="rec">Поставить ${money(p.rec)}</button>`:'':'<small>Укажите часы, и покажем, сколько выходит за час.</small>'}${tail}`;
   },
   html(d){
-    const rows=(k,kind,t)=>`${d[k].map((it,i)=>{const g=find('goods',it.id);return g?`<div class="it"><span>${esc(g.name)}</span><span class="inp"><input id="f-${k}-${i}" aria-label="${esc(g.name)}: количество" data-k="${k}.${i}.qty" value="${inNum(it.qty)}" inputmode="decimal" autocomplete="off" placeholder="0"><em>${UN[g.unit]}</em></span><button class="ic" data-act="rm" data-k="${k}" data-i="${i}" aria-label="Убрать ${esc(g.name)}">${svg('x')}</button></div>`:''}).join('')}<label class="inp"><select id="f-add-${k}" data-add="${k}" aria-label="${t}"><option value="">${t}</option><option value="+">Создать новую позицию</option>${db.goods.filter(g=>g.kind===kind&&!d[k].some(i=>i.id===g.id)).sort((a,b)=>a.name.localeCompare(b.name,'ru')).map(g=>`<option value="${esc(g.id)}">${esc(g.name)}</option>`).join('')}</select></label>`;
-    return form(head(d.id?esc(d.name||'Рецепт'):'Новый рецепт'),`<div class="sec">${F('name','Название',d.name,{t:1,p:'Медовик'})}<div class="two">${F('yield','Продукты ниже даны на',d.yield,{u:UN[d.unit],p:'2'})}${S('unit','Продаю',d.unit,[['kg','на вес, кг'],['pcs','поштучно']])}</div></div>
+    const rows=(k,kind,t)=>`${d[k].map((it,i)=>{const g=find('goods',it.id);return g?`<div class="it"><span>${esc(g.name)}</span><span class="inp"><input id="f-${k}-${i}" aria-label="${esc(g.name)}: количество" data-k="${k}.${i}.qty" value="${inNum(it.qty)}" inputmode="decimal" autocomplete="off" placeholder="0"><em>${UN[g.unit]}</em></span><button class="ic" data-act="rm" data-k="${k}" data-i="${i}" aria-label="Убрать ${esc(g.name)}">${svg('x')}</button></div>`:''}).join('')}<label class="inp"><select id="f-add-${k}" data-add="${k}" aria-label="${t}"><option value="">${t}</option><option value="+">Создать новую позицию</option>${db.goods.filter(g=>g.kind===kind&&!d[k].some(i=>i.id===g.id)).sort((a,b)=>a.name.localeCompare(b.name,'ru')).map(g=>`<option value="${esc(g.id)}">${esc(g.name)}</option>`).join('')}<optgroup label="Ещё, с примерной ценой">${Object.entries(G).filter(([,g])=>!!g[4]===(kind==='pack')&&!db.goods.some(x=>x.name.toLowerCase()===g[0].toLowerCase())).sort((a,b)=>a[1][0].localeCompare(b[1][0],'ru')).map(([q,g])=>`<option value="g:${q}">${g[0]}</option>`).join('')}</optgroup></select></label>`;
+    return form(head(d.id?esc(d.name||'Рецепт'):'Новый рецепт'),`<div class="sec">${F('name',d.list?`Вкус, группа «${esc(d.listName)}»`:'Название',d.name,{t:1,p:'Медовик'})}<div class="two">${F('yield','Продукты ниже даны на',d.yield,{u:UN[d.unit],p:'2'})}${d.list&&!d.solo&&mates(d).length>1?'':S('unit','Продаю',d.unit,[['kg','на вес, кг'],['pcs','поштучно']])}</div></div>
     <div class="sec"><h2>Продукты</h2>${rows('items','food','Добавить продукт')}</div><div class="sec"><h2>Упаковка</h2>${rows('packs','pack','Добавить упаковку')}</div>
-    <div class="sec"><h2>Работа и расходы</h2><div class="two">${F('hours','Часов работы',d.hours,{u:'ч',p:'4'})}${F('extra','Свет, доставка',d.extra,{u:cur(),p:'0'})}</div><small>${d.unit==='kg'?'Считается на одно изделие. Часы и упаковку можно поменять для каждого размера ниже.':'Упаковка, свет и часы считаются на полную партию, продукты на заказанные штуки.'}</small></div>
-    <div class="sec"><h2>Прайс</h2><div class="chips" role="group" aria-label="Как считать цену"><button data-act="mode" data-v="one" aria-pressed="${d.mode==='one'}">Одна цена за ${UN[d.unit]}</button><button data-act="mode" data-v="sizes" aria-pressed="${d.mode==='sizes'}">${d.unit==='kg'?'Цена за размер':'Цена за набор'}</button></div>
-    ${d.mode==='one'?F('price',`Цена за ${UN[d.unit]}`,d.price,{u:cur()}):`${d.sizes.map((x,i)=>`<div class="size">${F(`sizes.${i}.qty`,x.name?esc(x.name):d.unit==='kg'?'Вес':'Штук',x.qty,{u:UN[d.unit]})}${F(`sizes.${i}.price`,'Цена за всё',x.price,{u:cur()})}<button class="ic" data-act="rm" data-k="sizes" data-i="${i}" aria-label="Убрать размер">${svg('x')}</button><details><summary>${d.unit==='kg'?'Название, часы, упаковка':'Название'}</summary><div>${F(`sizes.${i}.name`,'Название',x.name,{t:1,p:'Например, Бенто'})}${d.unit==='kg'?`<div class="two">${F(`sizes.${i}.hours`,'Часов работы',x.hours,{u:'ч',p:inNum(d.hours)||'0'})}${F(`sizes.${i}.pack`,'Упаковка',x.pack,{u:cur(),p:'общая'})}</div><small>Пустые поля возьмём из общих данных.</small>`:''}</div></details></div>`).join('')}
-    <div class="chips"><button data-act="addSize">Добавить ${d.unit==='kg'?'размер':'набор'}</button>${d.unit==='kg'&&!d.sizes.some(x=>num(x.qty)&&num(x.qty)<1)?'<button data-act="addSize" data-v="bento">Добавить бенто</button>':''}</div>
-    ${(o=>o.length?`<label class="inp"><select id="f-from" data-from="1" aria-label="Взять прайс из другого рецепта"><option value="">Взять прайс из другого рецепта</option>${o.map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select></label>`:'')(db.recipes.filter(x=>x.id!==d.id&&x.unit===d.unit&&many(x)))}`}
-    ${d.unit==='pcs'?F('min','Заказ от',d.min||'',{u:'шт',p:'1'}):''}</div>
-    <div class="sec" data-live>${this.live(d)}</div>${d.id?`<div class="sec"><button class="link" data-act="open" data-v="flavors" data-id="${esc(d.id)}">Сделать такой же с другим вкусом</button>${del('delRecipe','Удалить рецепт')}</div>`:''}`,`<button class="btn" data-act="saveRecipe">Сохранить рецепт</button>`);
+    <div class="sec"><h2>Работа и расходы</h2><div class="two">${F('hours','Часов работы',d.hours,{u:'ч',p:'4'})}${F('extra','Свет, доставка',d.extra,{u:cur(),p:'0'})}</div><small>${d.unit==='kg'?'Считается на одно изделие. Для каждого размера часы и упаковку меняйте в ценах.':'Упаковка, свет и часы считаются на полную партию, продукты на заказанные штуки.'}</small></div>
+    <div class="sec"><h2>Цена</h2>${d.list&&!d.solo&&db.recipes.some(x=>x.list===d.list&&x.id!==d.id&&!x.solo)?`<div class="note"><p><b>Общая для вкусов: ${esc(d.listName)}</b></p><p>${priceLine(d)}</p>${d.id?`<button class="link" data-act="open" data-v="list" data-id="${esc(d.list)}">Изменить цены для всех вкусов</button>`:''}</div><button class="link" data-act="ownPrice">Этот вкус стоит по-другому</button>`:`${d.solo&&mates(d).length?'<button class="btn alt" data-act="backPrice">Вернуть общую цену</button>':''}${(o=>o.length&&!d.list?`<label class="inp"><select id="f-from" data-from="1" aria-label="Цена такая же, как у"><option value="">Цена такая же, как у…</option>${o.map(x=>`<option value="${esc(x.id)}">${esc(x.list?x.listName+', все вкусы':x.name)}</option>`).join('')}</select></label>`:'')(db.recipes.filter(x=>x.id!==d.id&&x.unit===d.unit&&num(x.price)&&(!x.list||mates(x)[0]===x)))}${priceEditor(d)}`}</div>
+    <div class="sec" data-live>${this.live(d)}</div>${d.id?`<div class="sec"><button class="link" data-act="dup">Дублировать: добавить вкус</button>${del('delRecipe','Удалить рецепт')}</div>`:''}`,`<button class="btn" data-act="saveRecipe">Сохранить рецепт</button>`);
   }},
 good:{
   init:id=>id?clone(find('goods',id)):{id:'',name:'',unit:'g',pack:'',price:'',kind:'food'},
@@ -613,8 +651,9 @@ order:{
   },
   html(d){
     if(!db.recipes.length)return form(head('Новый заказ'),'<div class="sec"><p>Сначала добавьте рецепт: название и цену. Продукты можно внести позже.</p></div>','<button class="btn" data-act="open" data-v="recipe">Добавить рецепт</button>');
-    const r=find('recipes',d.recipe),opts=db.recipes.map(x=>[x.id,x.name]);if(!r)opts.unshift([d.recipe,'Выберите рецепт']);
-    return form(head(d.id?'Изменить заказ':'Новый заказ'),`<div class="sec">${F('client','Клиент',d.client,{t:1,p:'Имя или повод'})}${S('recipe','Что готовим',d.recipe,opts)}${r&&many(r)?`<div class="chips" role="group" aria-label="Размер из прайса">${ladder(r).filter(x=>num(x.price)).map(x=>`<button data-act="size" data-i="${num(x.qty)}" aria-pressed="${Math.abs(num(x.qty)-num(d.qty))<1e-6}">${x.name?esc(x.name):nf(num(x.qty))+' '+UN[r.unit]}, ${money(x.price)}</button>`).join('')}</div>`:''}${r?.unit==='pcs'?`<div class="two">${F('qty','Сколько',d.qty,{u:'шт'})}${F('date','Когда отдать',d.date,{t:'date'})}</div>`:`<div class="two">${F('qty','Вес одного',d.qty,{u:'кг'})}${F('n','Сколько таких',d.n,{u:'шт'})}</div>${F('date','Когда отдать',d.date,{t:'date'})}`}${F('total','Сумма заказа',d.total,{u:cur()})}${d.id?'':`${F('pre','Предоплата уже получена',d.pre,{u:cur(),p:'0'})}<div class="chips">${[...new Set([30,num(db.set.pre),100])].filter(Boolean).map(x=>`<button data-act="pre" data-i="${x}">${nf(x)}%</button>`).join('')}</div>`}${F('note','Заметка',d.note,{t:1,p:'Надпись, декор, аллергия'})}</div><div class="sec" data-live>${this.live(d)}</div>`,`<button class="btn" data-act="saveOrder">Сохранить заказ</button>`)}},
+    const r=find('recipes',d.recipe),op=x=>`<option value="${esc(x.id)}" ${x.id===d.recipe?'selected':''}>${esc(x.name)}${x.solo?', своя цена':''}</option>`,gs=[...new Set(db.recipes.map(x=>x.list).filter(Boolean))],so=db.recipes.filter(x=>!x.list);
+    const sel=`<label class="f">Что готовим<span class="inp"><select id="f-recipe" data-k="recipe" data-re="1">${r?'':`<option value="${esc(d.recipe)}" selected>Выберите рецепт</option>`}${gs.map(g=>`<optgroup label="${esc(db.recipes.find(x=>x.list===g).listName)}">${db.recipes.filter(x=>x.list===g).map(op).join('')}</optgroup>`).join('')}${gs.length&&so.length?`<optgroup label="Другое">${so.map(op).join('')}</optgroup>`:so.map(op).join('')}</select></span></label>`;
+    return form(head(d.id?'Изменить заказ':'Новый заказ'),`<div class="sec">${F('client','Клиент',d.client,{t:1,p:'Имя или повод'})}${sel}${r&&many(r)?`<div class="chips" role="group" aria-label="Размер из прайса">${ladder(r).filter(x=>num(x.price)).map(x=>`<button data-act="size" data-i="${num(x.qty)}" aria-pressed="${Math.abs(num(x.qty)-num(d.qty))<1e-6}">${x.name?esc(x.name):nf(num(x.qty))+' '+UN[r.unit]}, ${money(x.price)}</button>`).join('')}</div>`:''}${r?.unit==='pcs'?`<div class="two">${F('qty','Сколько',d.qty,{u:'шт'})}${F('date','Когда отдать',d.date,{t:'date'})}</div>`:`<div class="two">${F('qty','Вес одного',d.qty,{u:'кг'})}${F('n','Сколько таких',d.n,{u:'шт'})}</div>${F('date','Когда отдать',d.date,{t:'date'})}`}${F('total','Сумма заказа',d.total,{u:cur()})}${d.id?'':`${F('pre','Предоплата уже получена',d.pre,{u:cur(),p:'0'})}<div class="chips">${[...new Set([30,num(db.set.pre),100])].filter(Boolean).map(x=>`<button data-act="pre" data-i="${x}">${nf(x)}%</button>`).join('')}</div>`}${F('note','Заметка',d.note,{t:1,p:'Надпись, декор, аллергия'})}</div><div class="sec" data-live>${this.live(d)}</div>`,`<button class="btn" data-act="saveOrder">Сохранить заказ</button>`)}},
 card:{
   init:id=>({id,sum:'',pdate:today()}),live:()=>'',
   html(d){
@@ -658,6 +697,19 @@ const put=(k,x)=>{const i=db[k].findIndex(y=>y.id===x.id);i<0?db[k].push(x):db[k
 const fin=s=>{save();buzz('success');pop();if(s)toast(s)};
 const live=()=>{const v=top(),e=$('[data-live]');if(e)e.innerHTML=V[v.n].live(v.d)};
 const drop=(k,s)=>{db[k]=db[k].filter(x=>x.id!==top().d.id);fin(s)};
+// цены из редактора или сообщение об ошибке
+function readSizes(d){
+    if(d.mode==='sizes'){
+      const a=d.sizes.filter(z=>num(z.qty)||num(z.price)),e=a.find(z=>!num(z.qty)||!num(z.price));
+      if(!a.length)return void bad('Добавьте хотя бы один размер с ценой');
+      if(e){const i=d.sizes.indexOf(e);return void(bad(num(e.qty)?`Укажите цену за ${nf(num(e.qty))} ${UN[d.unit]}`:'Укажите вес или количество для каждой цены'),document.getElementById(`f-sizes.${i}.${num(e.qty)?'price':'qty'}`)?.focus())}
+      if(new Set(a.map(z=>num(z.qty))).size<a.length)return void bad('Два размера с одинаковым весом. Оставьте один');
+      const f=fall(a);if(f)return void bad(`${nf(num(f[1].qty))} ${UN[d.unit]} дешевле, чем ${nf(num(f[0].qty))} ${UN[d.unit]}. Проверьте вес и цену`);
+      const sizes=ladder({sizes:a}).map(z=>({name:(z.name||'').trim(),qty:num(z.qty),price:num(z.price),hours:num(z.hours)||'',pack:String(z.pack??'').trim()===''?'':num(z.pack)}));
+      return{sizes,price:r2(sizes[0].price/sizes[0].qty)};
+    }
+    return{sizes:[],price:num(d.price)};
+}
 const A={
   boot,back,stay:()=>{$('#ask').hidden=true},leave:()=>pop(),tab:e=>{$('#toast').textContent='';tab=e.v;tabY=0;doneN=10;draw()},moreDone:()=>{doneN+=30;draw(1)},open:e=>open(e.v,e.id),
   introNext(){const d=top().d,m=$('[data-slides]');if(d.i<2)m.scrollTo({left:m.clientWidth*(d.i+1),behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});else A.introEnd()},
@@ -671,12 +723,28 @@ const A={
   skip:()=>{skipped=true;delete db.draft;stack=[];save();draw();open('recipe')},
   noTpl:()=>{stack.pop();open('recipe')},
   flav:e=>{const a=top().d.set,i=a.indexOf(e.v);i<0?a.push(e.v):a.splice(i,1);draw(1)},
+  base:e=>{const d=top().d;d.base=d.base===e.v?'':e.v;d.set=d.set.filter(x=>x!==d.base);draw(1)},
   saveFlav(){
-    const d=top().d,r=find('recipes',d.from),seen=new Set(db.recipes.map(x=>x.name.toLowerCase()));
+    const d=top().d,r=find('recipes',d.from),b=d.base.trim(),ask=!r.list&&PLAIN.test(r.name);
+    if(ask&&!b)return bad('Отметьте, какой вкус вы уже посчитали');
+    const seen=new Set([...(ask?[b]:[r.name]),...fam(r).map(x=>x.name)].map(x=>x.toLowerCase()));
     const a=[...d.set,...d.own.split(',').map(x=>x.trim())].filter(n=>n&&!seen.has(n.toLowerCase())&&seen.add(n.toLowerCase()));
     if(!a.length)return bad('Выберите вкус или впишите свой, которого ещё нет');
-    for(const name of a){const x={...clone(r),id:uid(),name};if(r.items.length)x.like=r.like||r.name;db.recipes.push(x)}
-    const led=!!db.guide;mark('more');if(!led)tab='recipes';fin(`Добавили ${a.length} ${plural(a.length,'вкус','вкуса','вкусов')}`)},
+    if(!r.list){r.listName=groupName(r);r.list=uid();r.lt=Date.now();if(ask)r.name=b}
+    for(const name of a){const x={...clone(r),id:uid(),name};if(r.items.length){x.like=r.like||r.name;x.likeId=r.likeId||r.id}db.recipes.push(x)}
+    touch([r.id]);const led=!!db.guide;mark('more');if(!led)tab='recipes';fin(`Добавили ${a.length} ${plural(a.length,'вкус','вкуса','вкусов')}`)},
+  // несохранённое сохраняем сами и сразу идём к вкусам
+  dup(){const v=top(),id=snapOf(v.d)===v.was?v.d.id:A.saveRecipe(null,true);if(!id)return;stack.pop();open('flavors',id)},
+  ownPrice(){top().d.solo=1;draw(1);toast('Впишите цену этого вкуса и сохраните рецепт')},
+  backPrice(){const d=top().d,m=mates(d).find(x=>x.id!==d.id);if(!m)return;for(const k of PRICE)if(m[k]!==undefined)d[k]=clone(m[k]);d.solo=0;d.mode=many(m)?'sizes':'one';draw(1);toast('Цена снова общая. Сохраните рецепт')},
+  saveList(){
+    const d=top().d;if(!d.name.trim())return bad('Напишите название группы','name');
+    if(db.recipes.some(x=>x.list&&x.list!==d.list&&x.listName.toLowerCase()===d.name.trim().toLowerCase()))return bad(`Группа «${d.name.trim()}» уже есть. Назовите иначе`,'name');
+    if(d.mode==='one'&&!num(d.price))return bad('Укажите цену','price');
+    const z=readSizes(d);if(!z)return;const v={unit:d.unit,sizes:z.sizes,price:z.price,min:d.unit==='pcs'?num(d.min):0,listName:d.name.trim(),lt:Date.now()};
+    setList(db,d.list,v);const a=mates(d);touch(fam(d).map(r=>r.id));
+    const b=stack.at(-2);if(b?.n==='recipe'&&b.d.list===d.list){const same=snapOf(b.d)===b.was;Object.assign(b.d,clone(v),{mode:v.sizes.length?'sizes':'one'});if(same)b.was=snapOf(b.d)}
+    fin(`Цены обновили у ${a.length} ${plural(a.length,'вкуса','вкусов','вкусов')}`)},
   why:e=>{top().d.why=e.v;live()},old:e=>{top().d.old=e.v?1:0;live()},keep:e=>{top().d.keep=e.v;draw(1)},lost:e=>{top().d.lost=!!e.v;draw(1)},
   byList:()=>{const d=top().d;d.own=0;d.total=listPrice(find('recipes',d.recipe),d);draw(1)},
   bought:()=>{const o=find('orders',top().d.id);o.bought=o.bought?0:1;save();draw(1);toast(o.bought?'Больше не откладываем деньги на эти продукты':'Снова откладываем деньги на продукты')},
@@ -719,24 +787,21 @@ const A={
   start:e=>{const s=START[+e.i];Object.assign(top().d,{name:s[0],unit:s[1],pack:s[2],kind:s[3]?'pack':'food'});draw(1);$('#f-price').focus()},
   pre:e=>{const d=top().d;d.pre=r2(num(d.total)*e.i/100);draw(1)},
   kind:e=>{top().d.kind=e.v;draw(1)},
-  saveRecipe(){
-    const d=top().d;if(!d.name.trim())return bad('Напишите название','name');
+  saveRecipe(_,stay){
+    const d=top().d,was=d.id&&find('recipes',d.id);if(!d.name.trim())return bad('Напишите название','name');
+    if(fam(d).some(x=>x.id!==d.id&&x.name.toLowerCase()===d.name.trim().toLowerCase()))return bad('Такой вкус в этой группе уже есть','name');
     for(const k of ['items','packs']){const i=d[k].findIndex(x=>!num(x.qty));if(i>=0){bad(`Укажите, сколько уходит: ${find('goods',d[k][i].id)?.name||'продукт'}`);return $(`#f-${k}-${i}`)?.focus()}}
     if(d.items.length+d.packs.length&&!num(d.yield))return bad('Укажите, на какой вес или количество даны продукты','yield');
     if(!d.items.length&&d.mode==='one'&&!num(d.price))return bad('Укажите цену или добавьте продукты','price');
     const busyO=d.id&&find('recipes',d.id).unit!==d.unit&&db.orders.find(o=>!o.done&&o.recipe===d.id);if(busyO)return bad(`Нельзя сменить кг и штуки, пока открыт заказ: ${busyO.client||'без имени'}`,'unit');
     const isNew=!d.id,x={id:d.id||uid(),name:d.name.trim(),unit:d.unit,yield:num(d.yield)||1,price:num(d.price),hours:num(d.hours),extra:num(d.extra),min:d.unit==='pcs'?num(d.min):0,sizes:[]};
     for(const k of ['items','packs'])x[k]=d[k].filter(i=>num(i.qty)).map(i=>({id:i.id,qty:num(i.qty)}));
-    if(d.mode==='sizes'){
-      const a=d.sizes.filter(z=>num(z.qty)||num(z.price)),e=a.find(z=>!num(z.qty)||!num(z.price));
-      if(!a.length)return bad('Добавьте хотя бы один размер с ценой');
-      if(e){const i=d.sizes.indexOf(e);return bad(num(e.qty)?`Укажите цену за ${nf(num(e.qty))} ${UN[d.unit]}`:'Укажите вес или количество для каждой цены'),document.getElementById(`f-sizes.${i}.${num(e.qty)?'price':'qty'}`)?.focus()}
-      if(new Set(a.map(z=>num(z.qty))).size<a.length)return bad('Два размера с одинаковым весом. Оставьте один');
-      const f=fall(a);if(f)return bad(`${nf(num(f[1].qty))} ${UN[d.unit]} дешевле, чем ${nf(num(f[0].qty))} ${UN[d.unit]}. Проверьте вес и цену`);
-      x.sizes=ladder({sizes:a}).map(z=>({name:(z.name||'').trim(),qty:num(z.qty),price:num(z.price),hours:num(z.hours)||'',pack:String(z.pack??'').trim()===''?'':num(z.pack)}));
-      x.price=r2(x.sizes[0].price/x.sizes[0].qty);
-    }
-    put('recipes',x);db.orders.forEach(o=>{if(!o.done&&o.recipe===x.id){o.title=x.name;o.unit=x.unit;o.size=nameAt(x,o.qty);o.cost=orderCost(db,o)}});
+    const z=readSizes(d);if(!z)return;x.sizes=z.sizes;x.price=z.price;
+    if(d.list){const m=!d.solo&&db.recipes.find(y=>y.list===d.list&&y.id!==d.id&&!y.solo);x.list=d.list;x.listName=d.listName;x.lt=d.lt||0;if(d.solo)x.solo=1;if(m)for(const k of PRICE)if(m[k]!==undefined)x[k]=clone(m[k])}
+    // пометка о чужом составе живёт, пока состав действительно не поменяли
+    if(d.like&&was&&JSON.stringify(was.items)===JSON.stringify(x.items)){x.like=d.like;x.likeId=d.likeId}
+    put('recipes',x);touch(db.recipes.map(r=>r.id));
+    if(stay===true){save();return x.id}
     const below=stack.at(-2);if(below?.n==='order'&&isNew)below.d=V.order.init();
     if(isNew&&stack.length<2)tab='recipes';fin('Рецепт сохранён')},
   delRecipe(){const id=top().d.id,o=db.orders.find(o=>!o.done&&o.recipe===id);if(o)return bad(`Сначала отдайте или отмените заказ: ${o.client||'без имени'}`);drop('recipes','Рецепт удалён, прошлые заказы остались')},
@@ -746,11 +811,12 @@ const A={
     const x={id:d.id||uid(),name:d.name.trim(),unit:d.unit,kind:d.kind,pack:num(d.pack),price:num(d.price)};put('goods',x);
     if(v.to)stack.at(-2).d[x.kind==='pack'?'packs':'items'].push({id:x.id,qty:''});
     const n=d.id?db.recipes.filter(r=>[...r.items,...r.packs].some(i=>i.id===x.id)).length:0;
-    fin(n?`Пересчитали ${n} ${plural(n,'рецепт','рецепта','рецептов')}`:'Сохранено')},
+    const to=v.to&&(x.kind==='pack'?'packs':'items');
+    fin(n?`Пересчитали ${n} ${plural(n,'рецепт','рецепта','рецептов')}`:'Сохранено');if(to){const e=$(`#f-${to}-${top().d[to].length-1}`);e?.scrollIntoView({block:'center'});e?.focus()}},
   delGood(){const id=top().d.id,r=db.recipes.find(r=>[...r.items,...r.packs].some(i=>i.id===id));if(r)return bad(`Сначала уберите из рецепта «${r.name}»`);drop('goods','Удалено')},
   saveOrder(){
     const d=top().d,r=find('recipes',d.recipe);if(!r)return bad('Выберите рецепт','recipe');if(!num(d.qty))return bad('Укажите количество','qty');if(!num(d.total))return bad('Укажите сумму заказа','total');
-    const led=!!guide(),n=r.unit==='kg'?Math.max(1,Math.round(num(d.n))):1,x={...(d.id?find('orders',d.id):{}),id:d.id||uid(),n,client:d.client.trim(),recipe:r.id,title:r.name,size:nameAt(r,d.qty),unit:r.unit,qty:num(d.qty),date:d.date,total:r2(num(d.total)),note:d.note.trim(),done:'',pays:d.id?d.pays:num(d.pre)?[{date:today(),sum:r2(num(d.pre))}]:[]};
+    const led=!!guide(),n=r.unit==='kg'?Math.max(1,Math.round(num(d.n))):1,x={...(d.id?find('orders',d.id):{}),id:d.id||uid(),n,client:d.client.trim(),recipe:r.id,title:titleOf(r),size:nameAt(r,d.qty),unit:r.unit,qty:num(d.qty),date:d.date,total:r2(num(d.total)),note:d.note.trim(),done:'',pays:d.id?d.pays:num(d.pre)?[{date:today(),sum:r2(num(d.pre))}]:[]};
     x.cost=costOf(db,r,x.qty,x.total,n);if(!d.id&&d.old&&db.set.cash)db.set.start=r2((+db.set.start||0)-num(d.pre));put('orders',x);if(!d.id&&!led)tab='orders';fin('Заказ сохранён')},
   pay(){const d=top().d,o=find('orders',d.id),s=r2(num($('#f-sum').value));if(!s)return bad('Укажите сумму','sum');if(!d.pdate)return bad('Укажите дату','pdate');o.pays.push({date:d.pdate,sum:s});d.sum='';save();buzz('success');draw(1);toast('Оплата записана')},
   delPay(e){find('orders',top().d.id).pays.splice(+e.i,1);save();draw(1)},
@@ -769,8 +835,9 @@ const A={
     let d;try{d=JSON.parse($('#f-restore').value.trim().replace(/</g,'‹'));if(!d.set||!['goods','recipes','orders','spend'].every(k=>Array.isArray(d[k])))throw 0}catch{return bad('Это не похоже на копию. Вставьте текст целиком','restore')}
     db={...blank(),...d,set:{...blank().set,...d.set}};tab='money';save();enter();toast('Данные восстановлены')},
   async copyPrice(){
-    const g=new Map();for(const r of db.recipes){const l=many(r)?ladder(r).map(x=>`${x.name?x.name+' ':''}${nf(x.qty)} ${UN[r.unit]}: ${plain(x.price)}`):num(r.price)?[`${plain(num(r.price))} за ${UN[r.unit]}`]:[];if(!l.length)continue;if(num(r.min))l.push(`Заказ от ${nf(r.min)} шт`);const k=l.join('\n');g.set(k,[...(g.get(k)||[]),r.name])}
-    if(!g.size)return bad('Сначала укажите цены');const t=[...g].map(([k,n])=>n.join(', ')+'\n'+k).join('\n\n');
+    const line=r=>[...(many(r)?ladder(r).filter(x=>num(x.price)).map(x=>`${x.name?x.name+' ':''}${nf(num(x.qty))} ${UN[r.unit]}: ${plain(num(x.price))}`):num(r.price)?[`${plain(num(r.price))} за ${UN[r.unit]}`]:[]),...(num(r.min)?[`Заказ от ${nf(num(r.min))} шт`]:[])];
+    const a=db.recipes.filter(r=>num(r.price)&&(!shared(r)||mates(r)[0]===r)).map(r=>shared(r)?`${r.listName}\n${line(r).join('\n')}\nВкусы: ${mates(r).map(x=>x.name).join(', ')}`:`${titleOf(r)}\n${line(r).join('\n')}`);
+    if(!a.length)return bad('Сначала укажите цены');const t=a.join('\n\n');
     try{await navigator.clipboard.writeText(t);toast('Прайс скопирован, вставьте его в чат')}catch{toast(t)}},
   saveSpend(){const d=top().d;if(!num(d.sum))return bad('Укажите сумму','sum');if(!d.date)return bad('Укажите дату','date');put('spend',{id:d.id||uid(),kind:d.kind,sum:r2(num(d.sum)),date:d.date,note:d.note.trim(),...(d.kind==='stock'&&d.for.length?{for:d.for}:{})});if(d.kind==='stock'){db.orders.forEach(o=>{if(d.for.includes(o.id))o.bought=1});if(d.for.length)delete db.tick;mark('spend')}fin('Расход записан')},
   delSpend:()=>drop('spend','Расход удалён'),
@@ -779,30 +846,32 @@ const A={
 document.addEventListener('click',ev=>{
   const b=ev.target.closest('[data-act]');if(!b)return;
   if(b.dataset.sure==='1'){const t=b.textContent;b.dataset.sure='2';b.textContent=b.dataset.act==='wipe'?'Точно стереть?':'Точно? Нажмите ещё раз';setTimeout(()=>{if(b.isConnected){b.dataset.sure='1';b.textContent=t}},3500);return}
-  if(/^(save(?!Flav)|next|finish|pay$)/.test(b.dataset.act)){const x=[...document.querySelectorAll('#view input[inputmode=decimal]')].find(i=>i.value.trim()&&(!isNum(i.value)||!num(i.value)&&/[1-9]/.test(i.value)));if(x){x.focus();return bad(`Непонятное число: ${x.value}`)}}
+  if(/^(save(?!Flav)|dup$|next|finish|pay$)/.test(b.dataset.act)){const x=[...document.querySelectorAll('#view input[inputmode=decimal]')].find(i=>i.value.trim()&&(!isNum(i.value)||!num(i.value)&&/[1-9]/.test(i.value)));if(x){x.focus();return bad(`Непонятное число: ${x.value}`)}}
   A[b.dataset.act](b.dataset);
 });
 document.addEventListener('input',ev=>{
   const k=ev.target.dataset.k,v=top();if(!k||!v)return;
+  if(v.n==='order'&&k==='recipe')v.d.was=(x=>x&&!x.solo&&x.list||'')(find('recipes',v.d.recipe));
   const p=k.split('.'),l=p.pop();p.reduce((o,x)=>o[x],v.d)[l]=ev.target.value;
   if(v.n==='start'&&p[0]==='rows'){const w=v.d.rows[p[1]];if(l==='price')w.est=0;else w.own=1}
   if(v.n==='start')keepDraft(v.d);else if(tg)try{tg.enableClosingConfirmation()}catch{}
   if(v.n==='order'){ // сумма идёт за весом, пока её не поправили руками
     const d=v.d,r=find('recipes',d.recipe);
     if(k==='total')d.own=1;
-    if(k==='recipe'&&r){d.own=0;d.qty=defQty(r)}
+    // другой вкус с тем же прайсом: размер и сумма остаются
+    if(k==='recipe'&&r){if(!r.list||r.solo||r.list!==d.was){d.own=0;d.qty=defQty(r)}delete d.was}
     if((k==='qty'||k==='n'||k==='recipe')&&r&&!d.own){d.total=listPrice(r,d);if(k!=='recipe')$('#f-total').value=inNum(d.total)}
     if(k==='qty')document.querySelectorAll('[data-act=size]').forEach(b=>b.setAttribute('aria-pressed',Math.abs(b.dataset.i-num(d.qty))<1e-6));
   }
   if(ev.target.dataset.re)draw(1);else live();
 });
 document.addEventListener('change',ev=>{
-  if(ev.target.dataset.from&&ev.target.value){top().d.sizes=clone(find('recipes',ev.target.value).sizes);draw(1);return toast('Прайс перенесён, можно поправить')}
+  if(ev.target.dataset.from&&ev.target.value){const x=find('recipes',ev.target.value),d=top().d;if(!x.list){x.listName=groupName(x);x.list=uid();x.lt=Date.now()}Object.assign(d,clone({list:x.list,listName:x.listName,lt:x.lt,sizes:x.sizes||[],price:x.price,min:x.min}),{mode:many(x)?'sizes':'one'});draw(1);return toast('Цена теперь общая. Сохраните рецепт')}
   if(ev.target.dataset.row&&ev.target.value){const d=top().d,g=ev.target.value,own=g==='+',[name,unit,pack,,pk]=own?['','g',1000]:G[g],old=own?null:db.goods.find(x=>x.name.toLowerCase()===name.toLowerCase()&&x.unit===unit);
     d.rows.push({g:own?'':g,own:1,qty:'',id:old?.id||'',name,unit,kind:pk?'pack':'food',pack:old?.pack||pack,price:old?old.price:own?'':guess(g,d.cur),est:old?old.est||0:own?0:1});draw(1);return document.getElementById(`f-rows.${d.rows.length-1}.${own?'name':'qty'}`)?.focus()}
   const k=ev.target.dataset.add,x=ev.target.value;if(!k||!x)return;
   if(x==='+'){open('good','',{to:k});if(k==='packs'){Object.assign(top().d,{kind:'pack',unit:'pcs',pack:1});draw()}}
-  else{const a=top().d[k];a.push({id:x,qty:''});draw(1);$(`#f-${k}-${a.length-1}`)?.focus()}
+  else{let id=x;if(x.startsWith('g:')){const [name,unit,pack,,pk]=G[x.slice(2)];id=uid();db.goods.push({id,name,unit,pack,price:guess(x.slice(2),db.set.cur),kind:pk?'pack':'food',est:1})}const a=top().d[k];a.push({id,qty:''});draw(1);$(`#f-${k}-${a.length-1}`)?.focus()}
 });
 document.addEventListener('scroll',e=>{
   const m=e.target;if(!m.dataset||m.dataset.slides===undefined)return;const d=top().d,i=Math.round(m.scrollLeft/m.clientWidth);if(i===d.i)return;d.i=i;
