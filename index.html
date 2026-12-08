@@ -1,0 +1,735 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>По кусочку</title>
+<meta name="claude:search" content="Мини-приложение для домашних кондитеров: рецепт, себестоимость с упаковкой, прайс по весу и размерам, заказы с предоплатой и чистая прибыль. Показывает, сколько денег из кассы можно взять себе. Калькулятор себестоимости тортов, учёт заказов, Telegram Mini App. Начинается со знакомства: выбираете свой торт и за четыре шага видите, сколько с него остаётся.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;700;800&display=swap">
+<style>
+/* VOICE everyday money tool, calm and exact
+   IDEA a cake cut open: every price and the till are layers of one cake
+   PICTURE the live layered slice, redrawn as numbers change
+   COLOUR white, rose field, cocoa ink, cherry = your money
+   TYPE Onest 800 figures + Onest text
+   LAYOUT one phone column, tabs below; same column centred on wide screens */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1b1012);--field:light-dark(#ffdfe5,#3a1820);--ink:light-dark(#32191a,#fbecec);--mut:light-dark(#765b5b,#c3a4a5);--line:light-dark(#ead9d9,#4a3033);--soft:light-dark(#fbf3f3,#291a1d);--cherry:light-dark(#b80f3d,#ff7593);--on:light-dark(#fff,#32060f);--cocoa:light-dark(#5c3227,#a0685a);--craft:light-dark(#c98a4b,#d49a5e);--cream:light-dark(#efc98f,#f1d4a3);--plum:light-dark(#8d7590,#a892ad)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--field);color:var(--ink);font:16px/1.45 Onest,system-ui,sans-serif;overflow:hidden}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;touch-action:manipulation}
+:focus-visible{outline:3px solid var(--cherry);outline-offset:2px}
+h1,h2,p{margin:0}h1{font-size:26px;line-height:1.1;letter-spacing:-.02em;font-weight:800;overflow-wrap:anywhere}h2{font-size:19px;line-height:1.2;font-weight:700}
+small,.m{font-size:14px;color:var(--mut)}
+.n{white-space:nowrap;font-variant-numeric:tabular-nums}
+#app{height:100%;max-width:560px;margin:auto;background:var(--bg);display:flex;flex-direction:column;position:relative}
+main{flex:1;overflow-y:auto;overscroll-behavior:contain}
+.top{background:var(--field);padding:18px 18px 22px}
+.bar{display:flex;align-items:center;gap:10px;justify-content:space-between}
+.sec{padding:20px 18px;display:grid;gap:12px}
+.sec+.sec{border-top:8px solid var(--soft)}
+.big{font-size:clamp(40px,12vw,56px);font-weight:800;letter-spacing:-.035em;line-height:1.05}
+.btn{min-height:48px;border:0;border-radius:12px;padding:10px 18px;background:var(--cherry);color:var(--on);font-weight:700}
+.btn.alt{background:var(--soft);color:var(--ink);border:1px solid var(--line)}
+.btn:active,.row:active{opacity:.7}
+.ic:disabled{visibility:hidden}.two .btn{padding-inline:8px;font-size:15px}
+.link{border:0;background:none;color:var(--cherry);font-weight:700;min-height:44px;padding:0;text-align:left}
+.ic{width:44px;height:44px;border:0;background:none;display:grid;place-items:center;flex:none;border-radius:12px}
+.ic svg,nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+nav{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line);background:var(--bg);padding-bottom:env(safe-area-inset-bottom,0)}
+nav button{border:0;background:none;min-height:60px;display:grid;place-items:center;align-content:center;gap:2px;font-size:13px;color:var(--mut)}
+nav button[aria-current=page]{color:var(--cherry);font-weight:700}
+.row{display:flex;gap:12px;justify-content:space-between;align-items:center;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:12px 0;min-height:60px}
+.row:last-child{border-bottom:0}.row b{display:block;overflow-wrap:anywhere}.row .r{text-align:right;flex:none}
+.cake{display:grid;grid-template-columns:minmax(110px,38%) 1fr;gap:16px;align-items:center}
+.cake svg{width:100%;display:block}
+.leg{display:grid;gap:8px;font-size:15px;line-height:1.25}
+.leg div{display:grid;grid-template-columns:12px 1fr auto;gap:8px;align-items:baseline}
+.leg i{width:12px;height:12px;border-radius:3px;align-self:center}
+.sum{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--line);align-items:baseline}
+.sum>:last-child{flex:none}.sum:last-child{border:0}.sum.t{font-weight:800;border-top:2px solid var(--ink);border-bottom:0}
+.lost,.good{color:var(--cherry);font-weight:700}
+.note{background:var(--field);border-radius:12px;padding:12px 14px;font-size:15px}
+label.f{display:grid;gap:5px;font-size:14px;color:var(--mut);align-content:start}
+.inp{display:flex;align-items:center;border:1px solid var(--mut);border-radius:12px;background:var(--bg);color:var(--ink);min-height:48px;overflow:hidden}
+.inp:focus-within{outline:3px solid var(--cherry);outline-offset:1px}
+.inp input,.inp select{border:0;background:none;outline:0;width:100%;min-height:48px;padding:8px 12px;font-size:16px}
+.inp:has(select){position:relative}
+.inp select{appearance:none;-webkit-appearance:none;padding-right:42px;text-overflow:ellipsis;cursor:pointer}
+.inp:has(select)::after{content:"";position:absolute;right:18px;top:50%;width:8px;height:8px;border:solid var(--mut);border-width:0 2px 2px 0;transform:translateY(-70%) rotate(45deg);pointer-events:none}
+.inp select option{background:var(--bg);color:var(--ink)}
+.inp em{font-style:normal;padding-right:12px;color:var(--mut);white-space:nowrap;font-size:15px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.it{display:grid;grid-template-columns:1fr 112px 40px;gap:8px;align-items:center}
+.it .ic{width:40px}
+.size{display:grid;grid-template-columns:1fr 1fr 40px;gap:0 8px;align-items:end;border-bottom:1px solid var(--line);padding-bottom:6px}
+.size .ic{width:40px;height:48px}.size details{grid-column:1/-1}.size details>div{display:grid;gap:10px;padding-bottom:10px}
+.row[aria-pressed=true]{background:var(--field);box-shadow:-10px 0 var(--field),10px 0 var(--field)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips button{border:1px solid var(--line);background:var(--soft);border-radius:22px;min-height:44px;padding:6px 14px;font-size:15px}
+.chips button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.foot{padding:10px 18px calc(10px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line);background:var(--bg);display:grid;gap:8px}
+.demo{background:var(--ink);color:var(--bg);font-size:14px;padding:4px 18px;display:flex;justify-content:space-between;align-items:center;gap:12px}
+.demo .link{color:inherit;text-decoration:underline;white-space:nowrap}
+ul,ol{margin:0}.step{display:flex;gap:6px;margin-bottom:16px}
+.step i{flex:1;height:5px;border-radius:3px;background:var(--bg)}.step i.on{background:var(--cherry)}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tiles button{border:1px solid var(--line);background:var(--soft);border-radius:16px;padding:12px 10px 14px;display:grid;justify-items:center;gap:6px;font-weight:700;line-height:1.2}
+.tiles button:active{border-color:var(--cherry)}.tiles svg{width:92px;height:76px}
+.ing{display:grid;gap:6px;padding-bottom:14px;border-bottom:1px solid var(--line)}
+.ing .bar b{overflow-wrap:anywhere}.ing .ic{margin:-8px -10px -8px 0}
+.todo{list-style:none;margin:0;padding:0;display:grid}
+.todo li{display:grid;grid-template-columns:32px 1fr;gap:12px;padding:14px 0;border-bottom:1px solid var(--line);color:var(--mut)}
+.todo li:last-child{border:0}.todo li>i{width:32px;height:32px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;font-style:normal;font-weight:700;font-size:15px}
+.todo .ok>i{background:var(--cherry);border-color:var(--cherry);color:var(--on)}.todo .ok svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:3}
+.todo .now{color:var(--ink)}.todo .now>i{border-color:var(--cherry);color:var(--cherry)}.todo .now>div{display:grid;gap:8px}.todo b{display:block;padding-top:4px}
+details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:700;color:var(--cherry)}details p{font-size:15px;margin-bottom:8px}
+#toast{position:absolute;left:18px;right:18px;bottom:84px;background:var(--ink);color:var(--bg);border-radius:12px;padding:13px 16px;font-weight:500;z-index:5}
+#ask{position:absolute;inset:0;background:#0008;display:grid;align-items:end;z-index:6}#ask[hidden]{display:none}#ask>div{background:var(--bg);padding:22px 18px calc(22px + env(safe-area-inset-bottom,0px));display:grid;gap:10px}
+#toast:empty{display:none}
+@media(max-width:350px){.cake{grid-template-columns:1fr}.cake svg{max-width:150px}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+#splash{position:fixed;inset:0;z-index:9;background:var(--field);display:grid;place-content:center;justify-items:center;gap:10px;padding:24px;text-align:center;cursor:pointer;transition:opacity .3s,transform .3s}
+#splash.out{opacity:0;transform:scale(1.04);pointer-events:none}
+#splash svg{width:min(62vw,250px);overflow:visible}
+#splash g{animation:drop .5s cubic-bezier(.3,1.35,.5,1) calc(var(--i)*.13s) backwards}
+#splash b{font-size:clamp(32px,9vw,42px);line-height:1.05;letter-spacing:-.03em;font-weight:800;animation:rise .4s ease-out .95s backwards}
+#splash span{font-size:17px;animation:rise .4s ease-out 1.1s backwards}
+@keyframes drop{from{transform:translateY(-46vh);opacity:0}40%{opacity:1}}
+@keyframes rise{from{transform:translateY(14px);opacity:0}}
+</style>
+<div id="splash"><svg viewBox="0 0 250 230" aria-hidden="true"><ellipse cx="124" cy="208" rx="120" ry="20" fill="var(--line)"/><g style="--i:0"><path d="M30 176h150v34h-150z" fill="var(--cocoa)"/><path d="M180 176l40-26v34l-40 26z" fill="var(--cocoa)"/><path d="M180 176l40-26v34l-40 26z" fill="#000" opacity=".2"/><path d="M30 176l40-26h150l-40 26z" fill="var(--cocoa)"/><path d="M30 176l40-26h150l-40 26z" fill="#fff" opacity=".28"/></g><g style="--i:1"><path d="M30 160h150v16h-150z" fill="var(--cream)"/><path d="M180 160l40-26v16l-40 26z" fill="var(--cream)"/><path d="M180 160l40-26v16l-40 26z" fill="#000" opacity=".2"/><path d="M30 160l40-26h150l-40 26z" fill="var(--cream)"/><path d="M30 160l40-26h150l-40 26z" fill="#fff" opacity=".28"/></g><g style="--i:2"><path d="M30 132h150v28h-150z" fill="var(--craft)"/><path d="M180 132l40-26v28l-40 26z" fill="var(--craft)"/><path d="M180 132l40-26v28l-40 26z" fill="#000" opacity=".2"/><path d="M30 132l40-26h150l-40 26z" fill="var(--craft)"/><path d="M30 132l40-26h150l-40 26z" fill="#fff" opacity=".28"/></g><g style="--i:3"><path d="M30 116h150v16h-150z" fill="var(--cream)"/><path d="M180 116l40-26v16l-40 26z" fill="var(--cream)"/><path d="M180 116l40-26v16l-40 26z" fill="#000" opacity=".2"/><path d="M30 116l40-26h150l-40 26z" fill="var(--cream)"/><path d="M30 116l40-26h150l-40 26z" fill="#fff" opacity=".28"/></g><g style="--i:4"><path d="M30 70h150v46h-150z" fill="var(--cherry)"/><path d="M180 70l40-26v46l-40 26z" fill="var(--cherry)"/><path d="M180 70l40-26v46l-40 26z" fill="#000" opacity=".2"/><path d="M30 70l40-26h150l-40 26z" fill="var(--cherry)"/><path d="M30 70l40-26h150l-40 26z" fill="#fff" opacity=".28"/></g><g style="--i:6"><circle cx="125" cy="44" r="15" fill="var(--cherry)"/><circle cx="120" cy="39" r="4" fill="#fff" opacity=".6"/><path d="M125 30q3-14 18-18" fill="none" stroke="var(--ink)" stroke-width="3" stroke-linecap="round"/></g></svg><b>По кусочку</b><span>Покажем, какой кусочек ваш</span></div>
+<div id="app"><div id="view" style="display:contents"><main class="sec"><p>Загружаем ваши заказы…</p></main></div><div id="toast" role="status"></div><div id="ask" role="alertdialog" aria-label="Выйти без сохранения?" hidden><div><h2>Выйти без сохранения?</h2><p>То, что вы изменили на этом экране, пропадёт.</p><button class="btn" data-act="stay">Остаться</button><button class="btn alt" data-act="leave">Выйти</button></div></div></div>
+
+<script id="calc">
+/* Расчёты без интерфейса. Проверяются в tests/calc.test.js */
+const r2=x=>Math.round((x+Number.EPSILON)*100)/100;
+const isNum=v=>/^(\d+[.,]?\d*|[.,]\d+)$/.test(String(v??'').replace(/\s/g,''));
+const num=v=>{const n=isNum(v)?+String(v).replace(/\s/g,'').replace(',','.'):0;return n<1e9?n:0};
+const add=(a,f)=>a.reduce((s,x)=>s+f(x),0);
+// Прайс по размерам: [{name, qty, price, hours, pack}], часы и упаковка необязательны
+const ladder=r=>(r.sizes||[]).filter(x=>num(x.qty)).sort((a,b)=>num(a.qty)-num(b.qty));
+const sizeAt=(r,q)=>{const a=ladder(r);return a.find(x=>num(x.qty)>=num(q)-1e-9)||a.at(-1)};
+// Сумма по прайсу. Между размерами по прямой, выше последнего с тем же шагом, ниже первого цена первого
+function priceFor(r,qty){
+  const a=ladder(r).filter(x=>num(x.price)),q=num(qty);
+  if(!a.length)return r2(num(r.price)*q);
+  const Q=x=>num(x.qty),P=x=>num(x.price);
+  if(!q)return 0;if(q<=Q(a[0]))return P(a[0]);
+  if(a.length===1)return r2(P(a[0])/Q(a[0])*q);
+  let i=a.findIndex(x=>Q(x)>=q-1e-9);if(i<0)i=a.length-1;
+  const x=a[i-1],y=a[i];return r2(Math.max(0,P(x)+(P(y)-P(x))/((Q(y)-Q(x))||1)*(q-Q(x))));
+}
+// Больший размер дешевле меньшего: почти всегда опечатка в весе или цене
+const fall=a=>{const l=ladder({sizes:a}).filter(x=>num(x.price)),i=l.findIndex((x,i)=>i&&num(x.price)<num(l[i-1].price));return i<0?null:[l[i-1],l[i]]};
+// Стоимость qty единиц рецепта. Продукты растут с весом; упаковка, свет и часы идут на торт или на партию штук.
+// n: сколько одинаковых тортов в заказе
+function costOf(db,r,qty,total,n=1){
+  const y=num(r.yield)||1,m=num(qty)/y,b=r.unit==='kg'?1:Math.ceil(m-1e-9);
+  const line=it=>{const g=db.goods.find(g=>g.id===it.id);return g&&num(g.pack)?num(it.qty)*num(g.price)/num(g.pack):0};
+  const z=r.unit==='kg'?sizeAt(r,qty):null,own=z&&String(z.pack??'').trim()!=='';
+  const c={ing:r2(add(r.items,line)*m*(1+num(db.set.waste)/100)),pack:own?r2(num(z.pack)):r2(add(r.packs,line)*b),extra:r2(num(r.extra)*b),tax:r2(num(total)*num(db.set.tax)/100),hours:z&&num(z.hours)||num(r.hours)*b};
+  if(n>1)for(const k of ['ing','pack','extra','hours'])c[k]=r2(c[k]*n);
+  c.total=r2(c.ing+c.pack+c.extra+c.tax);
+  return c;
+}
+// Цена за единицу: ноль и рекомендуемая с оплатой часов
+function prices(db,r){
+  const y=num(r.yield)||1,c=costOf(db,r,y,0),k=1-Math.min(num(db.set.tax),90)/100,step={BYN:1,RUB:50,KZT:100}[db.set.cur]||1;
+  return{zero:r2(c.total/k/y),rec:r2(Math.ceil(r2((c.total+c.hours*num(db.set.rate))/k/y)/(r.unit==='pcs'?step/10:step)-1e-9)*(r.unit==='pcs'?step/10:step))};
+}
+// То же для одного размера, суммой за весь торт
+function sizePrices(db,r,qty){
+  const c=costOf(db,r,qty,0),k=1-Math.min(num(db.set.tax),90)/100,step={BYN:1,RUB:50,KZT:100}[db.set.cur]||1;
+  return{zero:r2(c.total/k),rec:Math.ceil(r2((c.total+c.hours*num(db.set.rate))/k)/step-1e-9)*step};
+}
+// Открытый заказ считается по свежим ценам, выданный хранит свою себестоимость навсегда
+function orderCost(db,o){
+  const r=db.recipes.find(r=>r.id===o.recipe);
+  return o.done||!r?o.cost:costOf(db,r,o.qty,o.total,o.n||1);
+}
+const paid=o=>r2(add(o.pays,p=>p.sum));
+const mat=c=>c.ing+c.pack,run=c=>c.extra+c.tax;
+const spent=(db,k,m)=>add(db.spend.filter(s=>s.kind===k&&(!m||s.date.startsWith(m))),s=>s.sum);
+// Сколько держать под открытый заказ. Закупка снимает резерв только с тех заказов, под которые она сделана
+function holdOf(db,o){
+  const p=paid(o),m=mat(orderCost(db,o));
+  return o.bought?Math.max(0,p-m,p*num(db.set.tax)/100):Math.max(p,m);
+}
+function till(db){
+  const open=db.orders.filter(o=>!o.done),done=db.orders.filter(o=>o.done);
+  const cash=(+db.set.start||0)+add(db.orders,paid)-add(db.spend,s=>s.sum);
+  const hold=add(open,o=>holdOf(db,o));
+  const due=Math.max(0,add(done,o=>o.cost.tax)-spent(db,'tax'))+Math.max(0,add(done,o=>o.cost.extra)-spent(db,'run'));
+  return{cash:r2(cash),adv:r2(add(open,paid)),hold:r2(hold),due:r2(due),free:r2(cash-hold-due)};
+}
+// Сверка месяца: от чистой прибыли к изменению денег, сходится до копейки
+function month(db,m){
+  const done=db.orders.filter(o=>o.done&&o.done.startsWith(m));
+  const rev=add(done,o=>o.total),cm=add(done,o=>mat(o.cost)),cr=add(done,o=>run(o.cost));
+  let adv=0,payD=0;
+  for(const o of db.orders)for(const p of o.pays)if(p.date.startsWith(m)){if(o.done&&o.done.slice(0,7)<=m)payD+=p.sum;else adv+=p.sum}
+  const [st,rn,tx,ot,se]=['stock','run','tax','other','self'].map(k=>spent(db,k,m));
+  // свет и доставка сверх того, что заложено в торты, нарастающим итогом
+  const cum=f=>Math.max(0,add(db.spend.filter(s=>s.kind==='run'&&f(s.date.slice(0,7))),s=>s.sum)-add(db.orders.filter(o=>o.done&&f(o.done.slice(0,7))),o=>o.cost.extra));
+  const over=cum(x=>x<=m)-cum(x=>x<m);
+  const profit=rev-cm-cr-ot-over,hours=add(done,o=>o.cost.hours);
+  return{n:done.length,rev:r2(rev),mat:r2(cm),run:r2(cr+over),other:r2(ot),profit:r2(profit),hours,adv:r2(adv),unpaid:r2(rev-payD),stock:r2(st-cm),later:r2(cr+over-rn-tx),self:r2(se),delta:r2(payD+adv-st-rn-tx-ot-se),blind:done.filter(o=>!o.cost.ing&&!o.cancel).length};
+}
+// Слияние записей с двух устройств относительно последней общей копии
+function merge(base,mine,their){
+  const J=JSON.stringify,out={...their},L=['goods','recipes','orders','spend'],get=(o,k,id)=>(o?.[k]||[]).find(x=>x.id===id);
+  for(const k of L){
+    const ids=[...new Set([...(their[k]||[]),...(mine[k]||[])].map(x=>x.id))];
+    out[k]=ids.map(id=>{const b=get(base,k,id),m=get(mine,k,id),t=get(their,k,id);return J(m)===J(b)?t:m||(J(t)===J(b)?null:t)}).filter(Boolean);
+  }
+  out.set={...their.set};for(const k of new Set([...Object.keys(mine.set||{}),...Object.keys(their.set||{})]))if(J(mine.set?.[k])!==J(base?.set?.[k]))out.set[k]=mine.set[k];
+  for(const k of new Set([...Object.keys(mine),...Object.keys(their)]))if(k!=='set'&&!L.includes(k)&&J(mine[k])!==J(base?.[k])){if(mine[k]===undefined)delete out[k];else out[k]=mine[k]}
+  return out;
+}
+// Начальный остаток, при котором касса сейчас равна названной сумме
+const startFor=(db,now)=>r2(now-till(db).cash+(+db.set.start||0));
+function shopping(db){
+  const t={},ex=[];
+  for(const o of db.orders.filter(o=>!o.done&&!o.bought)){
+    const r=db.recipes.find(r=>r.id===o.recipe);if(!r)continue;
+    const n=o.n||1,m=o.qty/(num(r.yield)||1)*n,b=r.unit==='kg'?n:Math.ceil(m-1e-9),w=1+num(db.set.waste)/100;
+    r.items.forEach(i=>t[i.id]=(t[i.id]||0)+num(i.qty)*m*w);const z=r.unit==='kg'?sizeAt(r,o.qty):null;
+    if(z&&String(z.pack??'').trim()!==''){if(num(z.pack))ex.push({name:'Упаковка: '+(z.name||o.title),unit:'pcs',qty:n,sum:r2(num(z.pack)*n)})}
+    else r.packs.forEach(i=>t[i.id]=(t[i.id]||0)+num(i.qty)*b);
+  }
+  return db.goods.filter(g=>t[g.id]).map(g=>({name:g.name,unit:g.unit,qty:t[g.id],sum:r2(t[g.id]*num(g.price)/(num(g.pack)||1))})).concat(ex);
+}
+</script>
+
+<script id="cloud">
+/* Хранение в облаке Telegram: без своего сервера. Проверяется в tests/cloud.test.js
+   Данные сжимаются и режутся на записи по 4000 знаков. Сначала пишутся новые записи, потом указатель meta,
+   поэтому обрыв посередине не портит прошлую версию. Она тоже хранится, на случай повреждения новой. */
+function cloudStore(cs,pause=500){
+  const call=(m,...a)=>new Promise((ok,no)=>{const t=setTimeout(()=>no(new Error('timeout')),12000);try{cs[m](...a,(e,v)=>{clearTimeout(t);e?no(new Error(String(e))):ok(v)})}catch(e){clearTimeout(t);no(e)}});
+  const hash=t=>{let h=5381;for(let i=0;i<t.length;i++)h=(h*33^t.charCodeAt(i))>>>0;return h};
+  const pipe=async(x,f)=>new Uint8Array(await new Response(new Blob([x]).stream().pipeThrough(f)).arrayBuffer());
+  const pack=async t=>{
+    if(typeof CompressionStream==='undefined')return 'j'+t.replace(/[^\x20-\x7e]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
+    const b=await pipe(t,new CompressionStream('deflate'));let s='';for(let i=0;i<b.length;i+=8192)s+=String.fromCharCode(...b.subarray(i,i+8192));return 'z'+btoa(s)};
+  const unpack=async t=>t[0]==='j'?t.slice(1):new TextDecoder().decode(await pipe(Uint8Array.from(atob(t.slice(1)),c=>c.charCodeAt(0)),new DecompressionStream('deflate')));
+  const keys=m=>Array.from({length:m.n},(_,i)=>`c_${m.id}_${i}`),meta=async()=>JSON.parse(await call('getItem','meta')||'null');
+  const batch=async(a,n,f)=>{for(let i=0;i<a.length;i+=n)await f(a.slice(i,i+n))};
+  let swept=false;
+  async function get(){
+    const m=await meta();if(!m)return{rev:0,id:'',data:null};
+    for(const v of [m,m.prev])if(v)try{
+      let t='';await batch(keys(v),50,async k=>{const o=await call('getItems',k);for(const x of k)t+=o[x]||''});
+      if(hash(t)===v.h)return{rev:m.rev,id:v===m?m.id:'',data:JSON.parse(await unpack(t))};
+    }catch(e){if(v===m.prev||!m.prev)throw e}
+    throw new Error('damaged');
+  }
+  async function put({rev,id,data}){
+    const m=await meta();if((m?.rev||0)!==rev)return{conflict:await get()};
+    const t=await pack(JSON.stringify(data)),a=t.match(/[^]{1,4000}/g),v={id,n:a.length,h:hash(t)};
+    await batch(a.map((x,i)=>[`c_${id}_${i}`,x]),6,k=>Promise.all(k.map(x=>call('setItem',x[0],x[1]))));
+    await call('setItem','meta',JSON.stringify({rev:rev+1,...v,prev:m&&{id:m.id,n:m.n,h:m.h}}));
+    await new Promise(f=>setTimeout(f,pause)); // два устройства записали разом: проигравшее узнаёт и объединяет
+    if((await meta())?.id!==id)return{conflict:await get()};
+    const clean=async()=>{
+      if(m?.prev)await batch(keys(m.prev),50,k=>call('removeItems',k));
+      if(!swept){swept=true;const old=(await call('getKeys')).filter(k=>{const i=k.split('_')[1];return k.startsWith('c_')&&i!==id&&i!==m?.id&&parseInt(i.slice(0,8),36)<Date.now()-36e5});await batch(old,50,k=>call('removeItems',k))}
+    };clean().catch(()=>{});
+    return{rev:rev+1};
+  }
+  return{get,put};
+}
+</script>
+
+<script>
+{
+const tg=window.Telegram?.WebApp?.initData?window.Telegram.WebApp:null;
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const today=()=>iso(new Date()),day=n=>{const d=new Date();d.setDate(d.getDate()+n);return iso(d)};
+const dt=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const nice=s=>s?dt(s).toLocaleDateString('ru-RU',{day:'numeric',month:'long'}):'без даты';
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const CUR={BYN:'Br',RUB:'₽',KZT:'₸'},UN={g:'г',ml:'мл',pcs:'шт',kg:'кг'};
+const KIND={stock:'Продукты и упаковка',run:'Свет, доставка',tax:'Налог',other:'Реклама, формы, прочее',self:'Взяла себе'};
+const nf=(x,d=2)=>(Math.abs(x)<.005?0:x).toLocaleString('ru-RU',{maximumFractionDigits:d});
+const money=x=>{const v=db.set.cur==='BYN'?r2(x):Math.round(x),f=Number.isInteger(v)?0:2;return `<span class="n">${plain(v,f)}</span>`};
+const plain=(v,f=Number.isInteger(r2(v))?0:2)=>(v||0).toLocaleString('ru-RU',{minimumFractionDigits:f,maximumFractionDigits:f}).replace('-','−')+' '+(CUR[db.set.cur]||'');
+const inNum=v=>v===''||v==null?'':String(v).replace('.',',');
+const plural=(n,a,b,c)=>n%10===1&&n%100!==11?a:n%10>1&&n%10<5&&(n%100<10||n%100>20)?b:c;
+const I={back:'<path d="M15 5l-7 7 7 7"/>',x:'<path d="M6 6l12 12M18 6L6 18"/>',money:'<path d="M3 20h18M5 20v-9h14v9M5 15h14M12 11V7"/><circle cx="12" cy="5" r="2"/>',orders:'<path d="M5 4h14v17H5zM9 2v4M15 2v4M9 11h6M9 16h4"/>',recipes:'<path d="M5 4h6a2 2 0 012 2v15a3 3 0 00-3-2H5zM19 4h-4a2 2 0 00-2 2v15a3 3 0 013-2h3z"/>',goods:'<path d="M4 9h16l-2 12H6zM8 9l3-6M16 9l-3-6"/>',ok:'<path d="M5 12l5 5 9-10"/>',set:'<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>'};
+const svg=k=>`<svg viewBox="0 0 24 24" aria-hidden="true">${I[k]}</svg>`;
+
+const nameAt=(r,q)=>ladder(r).find(x=>Math.abs(num(x.qty)-num(q))<1e-6)?.name||'';
+const szl=(x,u)=>`${x.name?esc(x.name)+', ':''}${nf(num(x.qty))} ${UN[u]}`;
+const many=r=>ladder(r).filter(x=>num(x.price)).length>0;
+// с чего начинается новый заказ: размер под выход рецепта, иначе первый; штучное от минимума
+const defQty=r=>many(r)?num((ladder(r).find(x=>num(x.qty)===num(r.yield))||ladder(r)[0]).qty):num(r.min)||r.yield;
+const qt=o=>`${o.n>1?o.n+' × ':''}${o.size?o.size+' ':''}${nf(o.qty)} ${UN[o.unit]}`;
+const listPrice=(r,d)=>r2(priceFor(r,d.qty)*(r.unit==='kg'?num(d.n)||1:1));
+const eff=d=>d.mode==='one'?{...d,sizes:[]}:d;
+const blank=()=>{let z='';try{z=Intl.DateTimeFormat().resolvedOptions().timeZone}catch{}
+  const cur=z==='Europe/Minsk'?'BYN':/Almaty|Aqt|Oral|Qyzylorda|Qostanay|Atyrau/.test(z)?'KZT':'RUB';
+  return{v:1,set:{cur,tax:0,waste:5,rate:0,start:0,pre:50},goods:[],recipes:[],orders:[],spend:[]}};
+function sample(){
+  const d=blank();d.demo=true;d.set={cur:'BYN',tax:10,waste:5,rate:15,start:60,pre:50,cash:1};
+  d.goods=[['flour','Мука','g',1000,2.2],['sugar','Сахар','g',1000,2.9],['butter','Масло сливочное 82,5%','g',180,4.9],['egg','Яйцо С1','pcs',10,4.2],['cream','Сливки 33%','ml',1000,15.5],['cheese','Творожный сыр','g',2000,52],['choco','Шоколад тёмный','g',1000,48],['honey','Мёд','g',1000,18],['smet','Сметана 26%','g',400,3.8],['cherry','Вишня замороженная','g',1000,17],
+   ['box','Коробка для торта 30 см','pcs',1,5.2,1],['base','Подложка усиленная','pcs',1,1.8,1],['cbox','Коробка на 12 капкейков','pcs',1,6.4,1],['caps','Капсулы бумажные','pcs',100,7,1],['tape','Лента атласная','pcs',10,12,1]].map(a=>({id:a[0],name:a[1],unit:a[2],pack:a[3],price:a[4],kind:a[5]?'pack':'food'}));
+  const it=o=>Object.entries(o).map(([id,qty])=>({id,qty}));
+  for(const [id,name,unit,pack,price,k] of [['kefir','Кефир','ml',1000,2.5],['oil','Масло растительное','ml',1000,5],['cocoa','Какао','g',100,4],['cup','Стакан с крышкой','pcs',10,8,1]])d.goods.push({id,name,unit,pack,price,kind:k?'pack':'food'});
+  const grid=()=>[{name:'Бенто',qty:.55,price:40,hours:2,pack:2.5},{name:'',qty:1,price:50,hours:2.5,pack:''},{name:'',qty:2,price:85,hours:3.5,pack:''},{name:'',qty:3,price:120,hours:4.5,pack:''}];
+  d.recipes=[{id:'cho',name:'Вишня-шоколад',unit:'kg',yield:2.5,price:50,hours:4,extra:3,sizes:grid(),items:it({flour:300,sugar:350,butter:270,egg:6,choco:200,cherry:500,cream:400,cheese:300}),packs:it({box:1,base:1})},
+   {id:'red',name:'Красный бархат',unit:'kg',yield:2,price:50,hours:4,extra:3,sizes:grid(),items:it({flour:340,sugar:300,egg:3,kefir:280,oil:300,cocoa:15,cheese:600,cream:200}),packs:it({box:1,base:1})},
+   {id:'med',name:'Медовик',unit:'kg',yield:2,price:45,hours:3,extra:3,sizes:[{name:'',qty:1,price:45,hours:'',pack:''}],items:it({flour:500,sugar:300,butter:180,egg:3,honey:120,smet:800,cream:300}),packs:it({box:1,base:1})},
+   {id:'tri',name:'Трайфл вишнёвый',unit:'pcs',yield:6,price:9,min:4,hours:1.5,extra:1,sizes:[],items:it({flour:120,sugar:150,butter:90,egg:2,cherry:250,cream:250,cheese:200}),packs:it({cup:6})}];
+  const ms=today().slice(0,7)+'-01',past=n=>{const x=day(-n);return x<ms?ms:x};
+  const o=(client,recipe,qty,total,date,pays,done)=>{const x={id:uid(),client,recipe,qty,total,date,pays:pays.map(p=>({date:p[0],sum:p[1]})),done:done||'',note:''};const r=d.recipes.find(r=>r.id===recipe);x.title=r.name;x.unit=r.unit;x.size=nameAt(r,qty);x.cost=costOf(d,r,qty,total);d.orders.push(x)};
+  o('Анна К.','med',1,45,past(6),[[past(7),20],[past(6),25]],past(6));
+  o('Ольга, юбилей','cho',3,120,past(3),[[past(6),60],[past(3),60]],past(3));
+  o('Марина','tri',12,108,past(2),[[past(5),54]],past(2));
+  o('Света, крестины','red',3,120,day(2),[[past(1),60]]);
+  d.orders.at(-1).bought=1;
+  o('Ирина','cho',.55,40,day(4),[[today(),10]]);
+  d.spend=[[past(7),'stock',186,'Сыр, шоколад, масло оптом'],[past(4),'other',25,'Форма 16 см'],[past(3),'run',12,'Такси'],[past(2),'self',30,'']].map(a=>({id:uid(),date:a[0],kind:a[1],sum:a[2],note:a[3]}));
+  return d;
+}
+
+/* ---------- хранение: сервер в Telegram, браузер в демо ---------- */
+let db,rev=0,tab='money',mon=today().slice(0,7),stack=[],dirty=false,busy=false,timer,base=null,sents=[],tabY=0,doneN=30;
+const KEY='skt:'+(tg?.initDataUnsafe?.user?.id||'demo');
+const local=()=>{try{localStorage.setItem(KEY,JSON.stringify({rev,dirty,sents,base:tg?base:null,data:db}))}catch{}};
+// window.SERVER ставит server.py. Без него данные лежат в облаке Telegram
+const VER='09.12.2026',hasCloud=!!tg?.CloudStorage&&(tg.isVersionAtLeast?.('6.9')??false),cloud=hasCloud?cloudStore(tg.CloudStorage):null;
+const api=window.SERVER?(method,body)=>fetch('/api/state',{method,body,headers:{Authorization:'tma '+tg.initData,'Content-Type':'application/json'}}):async(method,body)=>{
+  if(!cloud)throw 'old';const v=method==='GET'?await cloud.get():await cloud.put(JSON.parse(body)),c=v.conflict;
+  return{ok:!c,status:c?409:200,json:async()=>c||v}};
+function save(){dirty=!!tg;local();if(tg){clearTimeout(timer);timer=setTimeout(push,window.SERVER?300:900)}}
+// У каждой отправки свой id. Если ответ потерялся, повтор узнаёт свою же запись и не считает её чужой
+function join(j,b,own){db=clone(merge(own?j.data:b||{},db,j.data));base=j.data;rev=j.rev;sents=[];dirty=true}
+async function push(){
+  if(busy||!dirty)return;busy=true;dirty=false;let wait=300;const snap=clone(db),id=uid();sents.push(id);dirty=true;local();dirty=false;
+  try{
+    const r=await api('PUT',JSON.stringify({rev,id,data:snap}));
+    if(r.status===409){
+      const j=await r.json(),own=sents.includes(j.id);
+      if(!j.data){rev=j.rev;dirty=true}else{join(j,base,own);if(!own){if(!stack.length)draw(1);toast('Добавили записи с другого устройства')}}
+    }
+    else if(r.status===401){dirty=true;wait=60000;toast('Сессия устарела. Закройте и откройте приложение, запись не потеряется')}
+    else if(!r.ok)throw 0;else{rev=(await r.json()).rev;base=snap;sents=[]}
+  }catch{dirty=true;wait=5000;toast('Нет связи. Запись хранится в телефоне, отправим при подключении')}
+  busy=false;local();if(dirty){clearTimeout(timer);timer=setTimeout(push,wait)}
+}
+async function boot(){
+  let l=null;try{l=JSON.parse(localStorage.getItem(KEY))}catch{}
+  if(!tg&&/tgWebAppData/.test(location.hash)){$('#view').innerHTML='<main class="sec" style="align-content:center"><h1>Telegram не ответил</h1><p>Проверьте интернет, закройте приложение и откройте его снова. Записи на месте.</p></main>';return}
+  if(!tg){db=l?.data||blank();return enter()}
+  let j;
+  try{const r=await api('GET');if(!r.ok)throw r.status;j=await r.json()}
+  catch(e){
+    if(e!==401&&e!=='old'&&l?.data){({rev,dirty,data:db}=l);base=l.base;sents=l.sents||[];enter();toast('Нет связи. Показываем то, что сохранено в телефоне');if(dirty)timer=setTimeout(push,5000);return}
+    $('#view').innerHTML=`<main class="sec" style="align-content:center"><h1>Не удалось загрузить данные</h1><p>${e==='old'?'Обновите Telegram до последней версии и откройте приложение снова.':e===401?'Закройте приложение и откройте его снова из бота.':'Проверьте интернет и попробуйте ещё раз. Ваши записи на месте.'}</p><button class="btn" data-act="boot">Повторить</button></main>`;return}
+  rev=j.rev;db=j.data?clone(j.data):blank();base=j.data;
+  // переезд на свой сервер: забираем то, что человек накопил в облаке Telegram
+  if(window.SERVER&&!j.data&&!l?.dirty&&cloud)try{const c=await cloud.get();if(c.data){db=c.data;save()}}catch{}
+  if(l?.dirty){db=l.data;if(j.data&&l.rev!==j.rev)join(j,l.base,(l.sents||[]).includes(j.id));else{base=l.base;sents=l.sents||[];dirty=true}push()}
+  enter();local();
+}
+
+/* ---------- торт-диаграмма ---------- */
+function cake(parts,price){ // снизу вверх; price задаёт линию цены при убытке
+  const p=parts.filter(x=>x.v>.004),sum=add(p,x=>x.v),H=128,B=168;let y=B,s='';
+  for(const x of p){const h=sum?x.v/sum*H:0;y-=h;s+=`<path d="M12 ${y}h104v${h}h-104z" fill="${x.c}"/><path d="M116 ${y}l28-18v${h}l-28 18z" fill="${x.c}"/><path d="M116 ${y}l28-18v${h}l-28 18z" fill="#000" opacity=".2"/>`}
+  const t=p.at(-1);
+  if(t)s+=`<path d="M12 ${y}l28-18h104l-28 18z" fill="${t.c}"/><path d="M12 ${y}l28-18h104l-28 18z" fill="#fff" opacity=".28"/>`;
+  if(t?.own)s+=`<circle cx="78" cy="${y-17}" r="10" fill="var(--cherry)"/><path d="M78 ${y-26}q2-9 11-11" fill="none" stroke="var(--ink)" stroke-width="2"/>`;
+  if(price!=null&&sum>price){const l=B-price/sum*H;s+=`<path d="M4 ${l}h120" stroke="var(--ink)" stroke-width="3" stroke-dasharray="6 4"/>`}
+  return `<div class="cake"><svg viewBox="0 0 160 190" role="img" aria-label="Из чего складывается сумма"><ellipse cx="78" cy="168" rx="76" ry="16" fill="var(--line)"/>${s}</svg><div class="leg">${[...parts].reverse().map(x=>`<div><i style="background:${x.c}"></i><span>${x.l}</span><b>${money(x.v)}</b></div>`).join('')}</div></div>`;
+}
+const layers=(c,total)=>[{l:'Продукты',v:c.ing,c:'var(--cocoa)'},{l:'Упаковка',v:c.pack,c:'var(--craft)'},{l:'Свет, доставка',v:c.extra,c:'var(--cream)'},{l:'Налог',v:c.tax,c:'var(--plum)'},{l:total<c.total?'Убыток':'Ваша прибыль',v:r2(total-c.total),c:'var(--cherry)',own:1}];
+const perHour=(p,h)=>h?`${money(p/h)} за час работы`:'часы не указаны';
+
+/* ---------- поля ---------- */
+const F=(k,l,v,o={})=>`<label class="f">${l}<span class="inp"><input id="f-${k}" data-k="${k}" value="${esc(o.t?v:inNum(v))}" ${o.t==='date'?'type="date"':o.t?'type="text" maxlength="80" autocomplete="off"':'type="text" inputmode="decimal" autocomplete="off"'} placeholder="${esc(o.p||'')}">${o.u?`<em>${o.u}</em>`:''}</span></label>`;
+const S=(k,l,v,opts)=>`<label class="f">${l}<span class="inp"><select id="f-${k}" data-k="${k}" data-re="1">${opts.map(o=>`<option value="${esc(o[0])}" ${o[0]===v?'selected':''}>${esc(o[1])}</option>`).join('')}</select></span></label>`;
+const cur=()=>CUR[db.set.cur];
+const head=(t,s='')=>`<div class="top"><div class="bar" style="justify-content:flex-start"><button class="ic" data-act="back" aria-label="Назад" style="margin-left:-12px">${svg('back')}</button><h1>${t}</h1></div>${s}</div>`;
+const form=(h,b,f)=>`<main>${h}${b}</main><div class="foot">${f}</div>`;
+const del=(a,t='Удалить')=>`<button class="link" data-act="${a}" data-sure="1">${t}</button>`;
+
+/* ---------- вкладки ---------- */
+const spendList=()=>`<div class="sec"><h2>Расходы</h2><div>${db.spend.filter(s=>s.date.startsWith(mon)).sort((a,b)=>b.date.localeCompare(a.date)).map(s=>`<button class="row" data-act="open" data-v="spend" data-id="${esc(s.id)}"><span><b>${esc(s.note||KIND[s.kind])}</b><small>${nice(s.date)}${s.note?', '+KIND[s.kind].toLowerCase():''}</small></span><b class="r">${money(s.sum)}</b></button>`).join('')||'<p class="m">В этом месяце расходов нет. Записывайте каждую закупку, иначе сумма сверху будет неверной.</p>'}</div></div>`;
+const T={
+money(){
+  const g=guide();if(g)return guideHtml(g);
+  const t=till(db),m=month(db,mon),empty=!db.orders.length&&!db.spend.length;
+  if(empty&&!db.recipes.length)return `<div class="top"><div class="bar"><h1>Посчитаем, сколько вы зарабатываете</h1><button class="ic" data-act="open" data-v="settings" aria-label="Настройки">${svg('set')}</button></div><div style="height:14px"></div>${cake([{l:'Продукты',v:38,c:'var(--cocoa)'},{l:'Упаковка',v:12,c:'var(--craft)'},{l:'Свет, налог',v:14,c:'var(--cream)'},{l:'Ваша прибыль',v:60,c:'var(--cherry)',own:1}])}<small>Пример разбивки цены торта</small></div><div class="sec"><p>Внесите один торт с продуктами и упаковкой. Увидите, сколько на него уходит и ниже какой цены работать нельзя.</p><button class="btn" data-act="open" data-v="start">Добавить торт</button><button class="btn alt" data-act="sample">Посмотреть на примере</button></div>`;
+  const short=t.free<0,c=Math.max(0,t.cash),h=Math.min(t.hold,c),d=Math.min(t.due,c-h);
+  const br=(l,v,s='')=>Math.abs(v)<.005?'':`<div class="sum"><span>${l}${s?`<br><small>${s}</small>`:''}</span><b class="n">${v>0?'+':''}${money(v)}</b></div>`;
+  const gear=`<button class="ic" data-act="open" data-v="settings" aria-label="Настройки">${svg('set')}</button>`;
+  return `${!db.set.cash&&!db.demo?`<div class="top"><div class="bar"><h1>Сколько можно взять себе?</h1>${gear}</div><p style="margin:8px 0 14px">Напишите, сколько у вас сейчас денег с тортов. Можно примерно.</p><button class="btn" data-act="open" data-v="cash">Указать сумму</button></div>`:`<div class="top"><div class="bar"><h2>${short?'Не хватает на заказы':'Можно взять себе'}</h2>${gear}</div><p class="big">${money(Math.abs(t.free))}</p><p style="margin:4px 0 14px">${short?`Нужно ${money(t.hold+t.due)} на заказы и обязательные платежи, а у вас ${money(t.cash)}.`:t.hold+t.due<.01?`Все ${money(t.cash)} свободны. Оставьте часть на следующую закупку.`:`У вас ${money(t.cash)}, из них ${money(t.hold+t.due)} уже заняты.`}</p>
+  ${cake([{l:'Под заказы',v:h,c:'var(--cocoa)'},{l:'Налог, свет, доставка',v:d,c:'var(--cream)'},{l:'Ваши деньги',v:Math.max(0,t.free),c:'var(--cherry)',own:1}])}<details><summary>Откуда эта сумма</summary><p><b>Под заказы.</b> Предоплаты за торты, которые вы ещё не отдали, и деньги на продукты к ним. Отметите, что продукты куплены, и сумма уменьшится. Отдадите торт, и остаток станет вашим.</p><p><b>Налог, свет, доставка.</b> Заложены в отданные торты, но ещё не оплачены.${num(db.set.tax)?'':' Налог сейчас 0%: если платите его, укажите ставку в настройках.'}</p><button class="link" data-act="open" data-v="cash">Исправить, сколько у меня денег</button></details></div>`}
+  <div class="sec"><div class="two"><button class="btn" data-act="open" data-v="spend">Записать расход</button><button class="btn alt" data-act="open" data-v="order">Новый заказ</button></div></div>
+  <div class="sec"><div class="bar"><button class="ic" data-act="mon" data-v="-1" aria-label="Предыдущий месяц">${svg('back')}</button><h2>${dt(mon+'-01').toLocaleDateString('ru-RU',{month:'long',year:'numeric'}).replace(' г.','')}</h2><button class="ic" data-act="mon" data-v="1" aria-label="Следующий месяц" style="transform:scaleX(-1)" ${mon>=today().slice(0,7)?'disabled':''}>${svg('back')}</button></div>
+  <div><div class="sum"><span>Отдали заказов: ${m.n}</span><b>${money(m.rev)}</b></div><div class="sum"><span>Продукты и упаковка в них</span><b>${money(-m.mat)}</b></div><div class="sum"><span>Налог, свет, доставка</span><b>${money(-m.run)}</b></div>${m.other?`<div class="sum"><span>Реклама, формы, прочее</span><b>${money(-m.other)}</b></div>`:''}<div class="sum t"><span>Чистая прибыль</span><span>${money(m.profit)}</span></div><small>${m.hours?perHour(m.profit,m.hours)+`, всего ${nf(m.hours)} ч`:m.n?'Заработано на отданных тортах':'Прибыль появится, когда отдадите первый заказ'}</small></div>${m.blind?`<p class="note">В заказах без внесённых продуктов прибыль завышена. Таких: ${m.blind}.</p>`:''}</div>
+  <div class="sec"><details><summary>Почему прибыль не равна деньгам</summary><div><div class="sum"><span>Чистая прибыль</span><b>${money(m.profit)}</b></div>${br('Предоплаты за будущие торты',m.adv,'Деньги пришли, работа впереди')}${br(m.unpaid>0?'Отдали без оплаты в этом месяце':'Клиенты вернули долги',-m.unpaid,m.unpaid>0?'Ещё должны или заплатили раньше':'')}${br(m.stock>0?'Куплено больше, чем ушло по рецептам':'Ушло из старых запасов',-m.stock,m.stock>0?'Запас дома, потери или старые цены в рецептах':'')}${br(m.later>0?'Налог, свет, доставка: ещё не оплачены':'Налог, свет, доставка: оплачено сверх расчёта',m.later)}${br('Взяла себе',-m.self)}<div class="sum t"><span>Денег прибавилось</span><span class="n">${m.delta>0?'+':''}${money(m.delta)}</span></div></div></details></div>
+  ${spendList()}`;
+},
+orders(){
+  const open=db.orders.filter(o=>!o.done).sort((a,b)=>(a.date||'9').localeCompare(b.date||'9')),done=db.orders.filter(o=>o.done).sort((a,b)=>b.done.localeCompare(a.done)),t=till(db),sh=shopping(db),owe=done.filter(o=>o.total-paid(o)>.004),rest=done.filter(o=>!owe.includes(o));
+  const li=o=>{const c=orderCost(db,o),left=r2(o.total-paid(o));return `<button class="row" data-act="open" data-v="card" data-id="${esc(o.id)}"><span><b>${esc(o.client||'Без имени')}</b><small>${esc(o.title)}, ${esc(qt(o))}<br>${o.done?(o.cancel?'Отменён ':'Отдали ')+nice(o.done):(o.date&&o.date<today()?'Просрочен, ':'')+nice(o.date)}</small></span><span class="r"><b>${money(o.total)}</b><small>${left>0?(o.done?`<span class="lost">не оплачено ${money(left)}</span>`:`осталось получить ${money(left)}`):'оплачен'}<br>прибыль ${money(o.total-c.total)}</small></span></button>`};
+  return `<div class="top"><div class="bar"><h1>Заказы</h1><button class="btn" data-act="open" data-v="order">Новый</button></div>${open.length?`<p style="margin-top:10px">В работе ${open.length} на ${money(add(open,o=>o.total))}. Предоплат получено ${money(t.adv)}.</p>`:''}</div>
+  <div class="sec"><div>${open.map(li).join('')||'<p>Сейчас нет открытых заказов. Запишите заказ вместе с предоплатой, и она не смешается с вашими деньгами.</p>'}</div></div>
+  ${sh.length?`<div class="sec"><h2>Осталось купить</h2><div>${sh.map(x=>`<div class="sum"><span>${esc(x.name)}</span><span class="n">${x.unit!=='pcs'&&x.qty>=1000?nf(x.qty/1000)+(x.unit==='g'?' кг':' л'):nf(x.unit==='pcs'?Math.ceil(x.qty-1e-9):x.qty,0)+' '+UN[x.unit]}</span></div>`).join('')}<div class="sum t"><span>По вашим ценам</span><span>${money(add(sh,x=>x.sum))}</span></div></div><small>Купили? Запишите закупку и отметьте заказы, список уменьшится. То, что уже есть дома, не вычтено.</small></div>`:''}
+  ${owe.length?`<div class="sec"><h2>Ждём доплату</h2><div>${owe.map(li).join('')}</div></div>`:''}${rest.length?`<div class="sec"><h2>Отданы</h2><div>${rest.slice(0,doneN).map(li).join('')}</div>${rest.length>doneN?`<button class="btn alt" data-act="moreDone">Показать ещё</button>`:''}</div>`:''}`;
+},
+recipes(){
+  return `<div class="top"><div class="bar"><h1>Торты и прайс</h1><button class="btn" data-act="open" data-v="start">Добавить</button></div></div>${db.recipes.length?`<div class="sec" style="padding-block:14px"><div class="chips"><button data-act="open" data-v="flavors">Ещё вкус по тем же ценам</button><button data-act="copyPrice">Скопировать прайс клиенту</button></div></div>`:''}<div class="sec"><div>${db.recipes.map(r=>{const like=r.like?`<br>Продукты как у «${esc(r.like)}», проверьте`:'';if(!r.items.length)return `<button class="row" data-act="open" data-v="recipe" data-id="${esc(r.id)}"><span><b>${esc(r.name)}</b><small>${many(r)?ladder(r).map(x=>`<span class="n">${x.name?esc(x.name):nf(x.qty)+' '+UN[r.unit]}: ${money(x.price)}</span>`).join(', '):`${money(r.price)} за ${UN[r.unit]}`}<br>Добавьте продукты, и посчитаем прибыль</small></span></button>`;if(many(r)){const z=ladder(r).filter(x=>num(x.price)).map(x=>{const c=costOf(db,r,x.qty,x.price);return{x,p:num(x.price)-c.total,h:c.hours}}),lo=Math.min(...z.map(q=>q.p)),hi=Math.max(...z.map(q=>q.p)),bad=z.filter(q=>num(db.set.rate)&&q.h&&q.p/q.h<num(db.set.rate));
+    return `<button class="row" data-act="open" data-v="recipe" data-id="${esc(r.id)}"><span><b>${esc(r.name)}</b><small>${z.map(q=>`<span class="n">${q.x.name?esc(q.x.name):nf(num(q.x.qty))+' '+UN[r.unit]}: ${money(q.x.price)}</span>`).join(', ')}${bad.length?`<br><span class="lost">Меньше вашей ставки за час${bad.length<z.length?': '+bad.map(q=>q.x.name?esc(q.x.name):nf(num(q.x.qty))+' '+UN[r.unit]).join(', '):''}</span>`:''}${like}</small></span><span class="r"><b class="${lo<0?'lost':''}">${z.length>1?`${money(lo)}<br>до ${money(hi)}`:money(lo)}</b><small>${lo<0?'есть убыток':'прибыль'}</small></span></button>`}
+    const y=num(r.yield)||1,tot=num(r.price)*y,c=costOf(db,r,y,tot),p=tot-c.total,low=num(db.set.rate)&&tot&&num(r.hours)&&p/num(r.hours)<num(db.set.rate);return `<button class="row" data-act="open" data-v="recipe" data-id="${esc(r.id)}"><span><b>${esc(r.name)}</b><small>${tot?`${money(r.price)} за ${UN[r.unit]}, расходы ${money(c.total/y)}`:'Цена не указана'}${low?'<br><span class="lost">Меньше вашей ставки за час</span>':''}${like}</small></span><span class="r"><b class="${p<0?'lost':''}">${tot?money(p):money(c.total)}</b><small>${tot?(p<0?'убыток':'прибыль')+' с '+nf(y)+' '+UN[r.unit]:'расходы'}</small></span></button>`}).join('')||'<p>Здесь будут ваши торты с ценами и прибылью. Начните с того, что заказывают чаще всего.</p>'}</div></div>`;
+},
+goods(){
+  const g=(k,t)=>{const a=db.goods.filter(x=>x.kind===k).sort((a,b)=>a.name.localeCompare(b.name,'ru'));return a.length?`<div class="sec"><h2>${t}</h2><div>${a.map(x=>`<button class="row" data-act="open" data-v="good" data-id="${esc(x.id)}"><span><b>${esc(x.name)}</b><small>${nf(num(x.pack))} ${UN[x.unit]}${x.est?', цена примерная':''}</small></span><b class="r ${num(x.price)?'':'lost'}">${num(x.price)?money(x.price):'нет цены'}</b></button>`).join('')}</div></div>`:''};
+  return `<div class="top"><div class="bar"><h1>Продукты и упаковка</h1><button class="btn" data-act="open" data-v="good">Добавить</button></div><p style="margin-top:10px">Подорожало масло? Поменяйте цену здесь, и пересчитаются все торты.</p></div>${g('food','Продукты')+g('pack','Упаковка')||'<div class="sec"><p>Добавьте продукт так, как покупаете: вес пачки и цена на ценнике.</p></div>'}`;
+}};
+
+/* ---------- знакомство: свой торт за четыре шага ---------- */
+// название, единица, пачка, примерная цена [BYN, RUB, KZT], упаковка
+const G={flour:['Мука','g',1000,[2.2,70,350]],sugar:['Сахар','g',1000,[2.9,80,500]],butter:['Масло сливочное','g',180,[4.9,230,1100]],egg:['Яйцо','pcs',10,[4.2,110,650]],cream:['Сливки 33%','ml',1000,[15.5,650,3200]],cheese:['Творожный сыр','g',1000,[26,900,4500]],choco:['Шоколад','g',1000,[48,1500,8000]],honey:['Мёд','g',1000,[18,500,3000]],smet:['Сметана','g',400,[3.8,170,800]],cherry:['Вишня замороженная','g',1000,[17,450,2800]],cocoa:['Какао','g',100,[4,180,900]],milk:['Молоко','ml',1000,[2.6,95,500]],kefir:['Кефир','ml',1000,[2.5,90,500]],oil:['Масло растительное','ml',1000,[5,140,800]],tvorog:['Творог','g',1000,[14,450,2400]],peanut:['Арахис','g',1000,[14,350,2000]],hazel:['Фундук','g',1000,[45,1400,7500]],almond:['Миндаль','g',1000,[42,1300,7000]],caramel:['Карамель','g',1000,[20,600,3500]],carrot:['Морковь','g',1000,[2,60,300]],lemon:['Лимон','pcs',1,[1.2,30,200]],blue:['Голубика','g',1000,[28,800,4500]],straw:['Клубника замороженная','g',1000,[18,500,3000]],
+  box:['Коробка для торта','pcs',1,[5.2,150,700],1],base:['Подложка','pcs',1,[1.8,60,300],1],cbox:['Коробка на 12 капкейков','pcs',1,[6.4,150,700],1],caps:['Капсулы бумажные','pcs',100,[7,200,900],1]};
+const TPL={med:['Медовик','kg',2,{flour:500,sugar:300,butter:180,egg:3,honey:120,smet:800,cream:300,box:1,base:1},['#c98433','#fff0d2']],nap:['Наполеон','kg',2,{flour:600,butter:540,sugar:300,egg:4,milk:1000,box:1,base:1},['#e5b565','#fff4d6']],cho:['Шоколадный','kg',2.5,{flour:300,sugar:350,butter:270,egg:6,choco:350,cherry:500,cream:500,cheese:400,box:1,base:1},['#5a2d20','#b3213f']],red:['Красный бархат','kg',2,{flour:340,sugar:300,egg:3,kefir:280,oil:300,cocoa:15,cheese:600,cream:200,box:1,base:1},['#b5152f','#fff3ea']],cup:['Капкейки','pcs',12,{flour:220,sugar:220,butter:180,egg:3,cream:100,cheese:400,cbox:1,caps:12},['#d99a55','#f6a5b7']],own:['Другой торт','kg',2,{flour:300,sugar:300,butter:180,egg:5,cream:500,cheese:500,box:1,base:1},['#8d7590','#f3e4f2']]};
+const slice=(k,[a,b])=>{
+  if(k==='cup')return `<svg viewBox="0 0 92 76" aria-hidden="true"><path d="M24 44h44l-6 28H30z" fill="${a}"/><path d="M34 46l3 25M46 46v25M58 46l-3 25" stroke="#0003" stroke-width="2"/><path d="M20 44c-4-11 5-15 10-15 0-10 8-12 16-20 4 9 16 11 16 20 6 0 14 5 10 15z" fill="${b}"/><path d="M30 33q18 7 33-5" fill="none" stroke="#fff8" stroke-width="3"/><circle cx="47" cy="9" r="5" fill="var(--cherry)"/></svg>`;
+  let t='';for(let i=0;i<5;i++){const y=25+i*9,c=i%2?b:a;t+=`<path d="M10 ${y}h52v9h-52z" fill="${c}"/><path d="M62 ${y}l20-14v9l-20 14z" fill="${c}"/><path d="M62 ${y}l20-14v9l-20 14z" fill="#0002"/>`}
+  return `<svg viewBox="0 0 92 76" aria-hidden="true"><ellipse cx="46" cy="68" rx="44" ry="7" fill="var(--line)"/>${t}<path d="M10 25l20-14h52l-20 14z" fill="${b}"/></svg>`};
+const guess=(k,c)=>G[k][3][['BYN','RUB','KZT'].indexOf(c)];
+function pick(d,k){
+  const t=TPL[k];Object.assign(d,{t:k,name:k==='own'?'':t[0],unit:t[1],yield:t[2],price:'',hours:'',more:[]});
+  d.rows=Object.entries(t[3]).map(([g,q])=>{const [name,unit,pack,,pk]=G[g],old=db.goods.find(x=>x.name.toLowerCase()===name.toLowerCase()&&x.unit===unit);
+    return{g,q0:q,qty:q,id:old?.id||'',name:old?.name||name,unit,kind:pk?'pack':'food',pack:old?.pack||pack,price:old?old.price:guess(g,d.cur),est:old?old.est||0:1}});
+}
+function fit(d){ // количество продуктов под её вес, если она не правила строку
+  const y0=TPL[d.t][2],m=num(d.yield)/y0;
+  d.rows.forEach(x=>{if(x.own)return;const q=x.kind==='pack'&&d.unit==='kg'?x.q0:x.g==='cbox'?Math.ceil(m-1e-9):x.q0*m;x.qty=x.unit==='pcs'?Math.max(1,Math.round(q)):q<50?Math.round(q):Math.round(q/5)*5});
+}
+// Черновик знакомства как обычные данные, чтобы считать той же формулой
+function trial(d){
+  const goods=d.rows.map((x,i)=>({id:'r'+i,pack:x.pack,price:x.price})),rows=k=>d.rows.map((x,i)=>({id:'r'+i,qty:x.qty,kind:x.kind})).filter(x=>x.kind===k);
+  return{db:{set:{...db.set,cur:d.cur,rate:d.rate},goods},r:{unit:d.unit,yield:d.yield,price:num(d.price)/(num(d.yield)||1),hours:d.hours,extra:0,items:rows('food'),packs:rows('pack')}};
+}
+const fresh=()=>!db.demo&&!db.skip&&!db.recipes.length&&!db.orders.length&&!db.spend.length&&!db.goods.length;
+const enter=()=>{stack=[];if(fresh())stack.push({n:'start',d:db.draft?clone(db.draft):V.start.init()});draw()};
+const keepDraft=d=>{if(fresh()){db.draft=clone(d);save()}};
+const FLAV=['Творожный','Вишня-шоколад','Морковный','Ореховый','Красный бархат','Сникерс','Лимонный','Голубичный'];
+const mark=k=>{if(db.guide){db.guide[k]=1;if(['more','order','spend','cash'].every(x=>db.guide[x]))delete db.guide}};
+// Первые шаги после торта. Деньги последними: названная сумма уже включает записанные оплаты и закупки
+function guide(){
+  if(!db.guide)return null;const k=db.guide,n=db.orders.length,op=db.orders.some(o=>!o.done);
+  return [{k:'recipe',ok:1,t:'Первый торт посчитан'},
+    {k:'more',ok:k.more,t:'Добавьте остальные вкусы',s:'Если цены те же, хватит отметить названия.',v:'flavors',b:'Выбрать вкусы',l:'Других вкусов нет'},
+    {k:'order',ok:k.order,t:n?`Записано заказов: ${n}. Есть ещё?`:'Запишите заказы, которые ещё не отдали',s:'Важны все, по которым уже взяли предоплату: эти деньги пока не ваши.',v:'order',b:n?'Записать ещё заказ':'Записать заказ',l:n?'Это все заказы':'Сейчас нет заказов'},
+    {k:'spend',ok:k.spend,t:op?'Уже купили продукты на эти заказы?':'Запишите последнюю закупку',s:'Достаточно суммы с чека.',v:'spend',b:'Записать закупку',l:op?'Ещё не покупала':'Закупок пока не было'},
+    {k:'cash',ok:k.cash,t:'Сколько денег с тортов у вас сейчас?',s:'Наличные и карта. Можно примерно.',v:'cash',b:'Указать сумму',l:'Не знаю, укажу позже'}];
+}
+function guideHtml(a){
+  const now=a.findIndex(x=>!x.ok),left=a.filter(x=>!x.ok).length,r=db.recipes[0];
+  return `<div class="top"><div class="bar"><h1>${left===1?'Остался один шаг':`Осталось ${left} ${plural(left,'шаг','шага','шагов')}`}</h1><button class="ic" data-act="open" data-v="settings" aria-label="Настройки">${svg('set')}</button></div><p style="margin-top:8px">После них здесь появится сумма, которую можно взять себе и не остаться без денег на продукты.</p></div>
+  <div class="sec"><ol class="todo">${a.map((x,i)=>`<li class="${x.ok?'ok':i===now?'now':''}"><i>${x.ok?svg('ok'):i+1}</i><div><b>${x.ok&&x.k==='order'?'Заказы записаны':x.t}</b>${i===now?`<span>${x.s}</span><button class="btn" data-act="open" data-v="${x.v}">${x.b}</button><button class="link" data-act="later" data-v="${x.k}">${x.l}</button>`:x.k==='recipe'&&r?`<span>${esc(r.name)}</span>`:''}</div></li>`).join('')}</ol></div>${db.spend.length?spendList():''}`;
+}
+
+/* ---------- экраны ---------- */
+const find=(k,id)=>db[k].find(x=>x.id===id),clone=x=>JSON.parse(JSON.stringify(x));
+const START=[['Мука','g',1000],['Сахар','g',1000],['Масло сливочное','g',180],['Яйцо','pcs',10],['Сливки 33%','ml',1000],['Творожный сыр','g',500],['Шоколад','g',1000],['Коробка','pcs',1,1],['Подложка','pcs',1,1]];
+const V={
+start:{
+  init:()=>({step:0,cur:db.set.cur,rate:db.set.rate||'',rows:[],more:[]}),
+  live(d){
+    const {db:x,r}=trial(d),t=num(d.price),c=costOf(x,r,d.yield,t),m=n=>esc(plain(x.set.cur==='BYN'?r2(n):Math.round(n)).replace(CUR[db.set.cur],CUR[d.cur]));
+    if(d.step===2)return `<div class="sum t"><span>Продукты и упаковка</span><span class="n">${m(mat(c))}</span></div>`;
+    if(d.step!==3||!num(d.hours))return '';
+    const per=(t-c.total)/num(d.hours),p=prices(x,r),all=p.rec*num(d.yield);
+    if(!num(d.rate))return `<p class="note">Выходит ${m(per)} за час. Хотите больше? Напишите сколько, и покажем цену.</p>`;
+    return per>=num(d.rate)?`<p class="note">Цена подходит: выходит ${m(per)} за час, это не меньше вашей ставки.</p>`:`<p class="note">Сейчас выходит ${m(per)} за час. Чтобы получать ${m(num(d.rate))}, берите <b>${m(p.rec)} за ${UN[d.unit]}</b>, всего ${m(all)}.</p>`;
+  },
+  html(d){
+    const C=CUR[d.cur],solo=!fresh(),pcs=d.unit==='pcs',
+    top=(h,p='')=>`<div class="top"><div class="step" role="img" aria-label="Шаг ${d.step+1} из 4">${[0,1,2,3].map(i=>`<i class="${i<=d.step?'on':''}"></i>`).join('')}</div><div class="bar" style="justify-content:flex-start;align-items:flex-start">${d.step||solo?`<button class="ic" data-act="back" aria-label="Назад" style="margin:-8px 0 0 -12px">${svg('back')}</button>`:''}<h1>${h}</h1></div>${p?`<p style="margin-top:8px">${p}</p>`:''}</div>`;
+    if(!d.step)return `<main>${top(solo?'Какой торт добавить?':'Что у вас заказывают чаще всего?',solo?'Подставим продукты, останется поправить.':'Через минуту узнаете, сколько с этого остаётся вам.')}<div class="sec"><div class="tiles">${Object.entries(TPL).map(([k,t])=>`<button data-act="pick" data-v="${k}">${slice(k,t[4])}${t[0]}</button>`).join('')}</div>${solo?'':`<div class="two"><button class="link" data-act="sample">Посмотреть пример</button><button class="link" data-act="skip" style="text-align:right">Заполню сама</button></div>`}${solo?'<button class="link" data-act="noTpl">Заполнить без шаблона</button>':''}</div></main>`;
+    if(d.step===1)return form(top(pcs?'За сколько продаёте набор?':'За сколько продаёте торт?'),`<div class="sec">${d.t==='own'?F('name','Как называется',d.name,{t:1,p:'Например, Прага'}):''}${db.recipes.length?'':`<div class="chips" role="group" aria-label="Валюта">${Object.entries({BYN:'Br',RUB:'₽',KZT:'₸'}).map(([k,l])=>`<button data-act="cur" data-v="${k}" aria-pressed="${d.cur===k}" aria-label="${{BYN:'Белорусский рубль',RUB:'Российский рубль',KZT:'Тенге'}[k]}">${l}</button>`).join('')}</div>`}<div class="two">${F('yield',pcs?'Сколько штук':'Сколько весит',d.yield,{u:pcs?'шт':'кг'})}${F('price',pcs?'Цена за все':'Цена за весь торт',d.price,{u:C})}</div>${pcs?'':`${(d.more||[]).map((x,i)=>`<div class="size">${F(`more.${i}.qty`,x.name||'Вес',x.qty,{u:'кг'})}${F(`more.${i}.price`,'Цена за весь торт',x.price,{u:C})}<button class="ic" data-act="rm" data-k="more" data-i="${i}" aria-label="Убрать размер">${svg('x')}</button></div>`).join('')}<p class="m">Продаёте и другие размеры?</p><div class="chips">${[[.5,"Бенто"],[1],[2],[3]].filter(z=>![num(d.yield),...(d.more||[]).map(x=>num(x.qty))].some(q=>z[0]<1?q&&q<1:q===z[0])).map(z=>`<button data-act="more" data-v="${z[0]}">${z[1]||z[0]+" кг"}</button>`).join("")}<button data-act="more" data-v="">Другой вес</button></div>`}${F('hours',d.more?.length?`Сколько часов уходит на ${nf(num(d.yield))} кг`:'Сколько часов уходит на работу',d.hours,{u:'ч',p:'Можно примерно'})}<small>Считайте всё: выпечку, сборку, декор и уборку.</small></div>`,`<button class="btn" data-act="next">Дальше</button>`);
+    if(d.step===2)return form(top(`Продукты на ${nf(num(d.yield))} ${UN[d.unit]}`,d.t==='own'?'Это обычный бисквит с кремом и примерные цены. Добавьте своё внизу: орехи, карамель, ягоды.':'Рецепт и цены пока примерные. Исправьте, что помните, остальное можно потом.'),`<div class="sec">${d.rows.map((x,i)=>`<div class="ing"><div class="bar">${x.g?`<b>${esc(x.name)}</b>`:`<span style="flex:1">${F(`rows.${i}.name`,"Свой продукт",x.name,{t:1,p:"Например, маршмеллоу"})}</span>`}<button class="ic" data-act="rmRow" data-i="${i}" aria-label="Убрать: ${esc(x.name)}">${svg('x')}</button></div><div class="two">${F(`rows.${i}.qty`,'Уходит',x.qty,{u:UN[x.unit]})}${F(`rows.${i}.price`,`Цена за ${nf(num(x.pack))} ${UN[x.unit]}`,x.price,{u:C})}</div></div>`).join('')}<label class="inp"><select id="f-addrow" data-row="1" aria-label="Добавить продукт"><option value="">Добавить продукт</option><option value="+">Своё название</option>${Object.entries(G).filter(([k])=>!d.rows.some(x=>x.g===k)).sort((a,b)=>a[1][0].localeCompare(b[1][0],'ru')).map(([k,g])=>`<option value="${k}">${g[0]}</option>`).join('')}</select></label></div>`,`<div data-live>${this.live(d)}</div><button class="btn" data-act="next">Посчитать</button>`);
+    const {db:x,r}=trial(d),t=num(d.price),c=costOf(x,r,d.yield,t),p=r2(t-c.total),est=d.rows.filter(x=>x.est).length,keep=db.set.cur;
+    db.set.cur=d.cur; // суммы на этом экране в выбранной валюте
+    try{return form(top(p<0?`Вы доплачиваете ${money(-p)} из своих`:`Вам остаётся ${money(p)}`,`${esc(d.name)}, ${nf(num(d.yield))} ${UN[d.unit]} за ${money(t)}.`),`<div class="sec">${cake(layers(c,t).filter(x=>x.v>0||x.own),t)}${p<0?'<p>Пунктир показывает вашу цену: она ниже расходов.</p>':''}${d.more?.length?`<div>${[...d.more].sort((a,b)=>num(a.qty)-num(b.qty)).map(z=>{const q=num(z.price)-costOf(x,r,z.qty,z.price).total;return `<div class="sum"><span>${nf(num(z.qty))} кг за ${money(num(z.price))}</span><b>${q<0?'убыток ':'остаётся '}${money(Math.abs(q))}</b></div>`}).join('')}</div>`:''}${est?`<small>Пока примерно: рецепт и ${est} ${plural(est,'цена','цены','цен')} наши. Поправьте граммы и цены, и будет точнее.</small>`:''}</div>${num(d.hours)?`<div class="sec"><h2>А за час работы?</h2>${F('rate','Сколько хотите получать за час',d.rate,{u:C,p:'Необязательно'})}<div data-live>${this.live(d)}</div></div>`:''}<div class="sec"><small>${num(db.set.tax)?`Налог ${nf(num(db.set.tax))}% учтён.`:'Пока без налога, света и доставки. Налог добавите в настройках, остальное в карточке торта.'}</small></div>`,`<button class="btn" data-act="finish">Сохранить и продолжить</button>`)}finally{db.set.cur=keep}
+  }},
+cash:{
+  init:()=>({now:'',why:''}),
+  live(d){
+    if(!db.set.cash)return '<p class="note">Записанные предоплаты и закупки отдельно не считайте: они уже внутри этой суммы.</p>';
+    const c=till(db).cash,f=r2(num(d.now)-c);
+    if(!isNum(d.now))return `<small>По записям в приложении сейчас ${money(c)}.</small>`;
+    if(Math.abs(f)<.01)return '<p class="note">Сходится с записями.</p>';
+    return f>0?`<p class="note">По записям ${money(c)}, у вас на ${money(f)} больше. Если забыли записать оплату, сначала внесите её в заказ. Иначе просто сохраните: прибыль не изменится.</p>`
+      :`<h2>По записям ${money(c)}. Куда ушли ${money(-f)}?</h2><div class="chips">${[...Object.entries(KIND),['none','Не знаю']].map(([k,l])=>`<button data-act="why" data-v="${k}" aria-pressed="${d.why===k}">${l}</button>`).join('')}</div><small>${d.why==='none'?'Исправим сумму, прибыль не изменится. Она может быть завышена.':'Запишем это расходом за сегодня.'}</small>`;
+  },
+  html(d){return form(head('Сколько денег сейчас'),`<div class="sec"><p>Сложите наличные и деньги на карте, которые пришли за торты. Личные не считайте. Можно примерно.</p>${F('now','Всего на сегодня',d.now,{u:cur(),p:'0'})}<div data-live style="display:grid;gap:12px">${this.live(d)}</div></div>`,`<button class="btn" data-act="saveCash">Сохранить сумму</button>`)}},
+flavors:{
+  init:id=>({from:id||(db.recipes.find(r=>many(r))||db.recipes[0])?.id||'',set:[],own:''}),live:()=>'',
+  html(d){const r=find('recipes',d.from);if(!r)return form(head('Другие вкусы'),'<div class="sec"><p>Сначала добавьте первый торт.</p></div>','<button class="btn" data-act="back">Назад</button>');
+    const a=FLAV.filter(n=>!db.recipes.some(x=>x.name.toLowerCase()===n.toLowerCase()));
+    return form(head('Вкусы по тем же ценам'),`<div class="sec">${db.recipes.length>1?S('from','Взять цены и размеры у торта',d.from,db.recipes.map(x=>[x.id,x.name])):`<p>Цены и размеры возьмём у торта «${esc(r.name)}».</p>`}<div class="chips" role="group" aria-label="Вкусы">${a.map(n=>`<button data-act="flav" data-v="${n}" aria-pressed="${d.set.includes(n)}">${n}</button>`).join('')}</div>${F('own','Свои вкусы через запятую',d.own,{t:1,p:'Банан-карамель, фисташка'})}<p class="note">Продукты тоже скопируем, поэтому прибыль сначала примерная. Позже откройте вкус и поправьте состав.</p></div>`,`<button class="btn" data-act="saveFlav">Добавить вкусы</button>`)}},
+fix:{
+  init:id=>{const o=find('orders',id);return{id,client:o.client,note:o.note,done:o.done}},live:()=>'',
+  html:d=>form(head('Отданный заказ'),`<div class="sec">${F('client','Клиент',d.client,{t:1})}${F('done','Когда отдали',d.done,{t:'date'})}${F('note','Заметка',d.note,{t:1})}<small>Расходы и прибыль останутся прежними.</small></div>`,'<button class="btn" data-act="saveFix">Сохранить</button>')},
+cancel:{
+  init:id=>({id,keep:'back',lost:!!find('orders',id).bought}),live:()=>'',
+  html(d){const o=find('orders',d.id),p=paid(o);return form(head('Клиент отменил заказ'),`<div class="sec">${p?`<h2>Предоплата ${money(p)}</h2><div class="chips"><button data-act="keep" data-v="back" aria-pressed="${d.keep==='back'}">Вернула клиенту</button><button data-act="keep" data-v="mine" aria-pressed="${d.keep==='mine'}">Осталась у меня</button></div>${d.keep==='mine'?`<h2>Продукты на этот заказ</h2><div class="chips"><button data-act="lost" data-v="" aria-pressed="${!d.lost}">Не куплены или пригодятся</button><button data-act="lost" data-v="1" aria-pressed="${d.lost}">Пропали</button></div><p class="note">Предоплата станет вашим доходом${d.lost?', стоимость продуктов вычтем':''}.</p>`:'<p class="note">Уберём заказ и его оплаты. Денег у вас станет меньше на эту сумму.</p>'}`:'<p>Оплат по заказу не было, просто уберём его.</p>'}</div>`,'<button class="btn" data-act="saveCancel">Отменить заказ</button>')}},
+recipe:{
+  init(id){const d=id?clone(find('recipes',id)):{id:'',name:'',unit:'kg',yield:'',price:'',hours:'',extra:'',items:[],packs:[]};d.sizes=d.sizes||[];d.mode=d.sizes.length?'sizes':'one';d.sel=0;return d},
+  table(d,tail){ // прибыль по каждому размеру и торт для выбранного
+    const a=ladder(d).filter(x=>num(x.price));if(!a.length)return '<p class="m">Впишите цены размеров, чтобы увидеть прибыль по каждому.</p>'+tail;
+    d.sel=Math.min(d.sel,a.length-1);const x=a[d.sel],t=num(x.price),c=costOf(db,d,x.qty,t),pr=t-c.total,p=sizePrices(db,d,x.qty);
+    return `<h2>Что остаётся с каждого размера</h2><div>${a.map((x,i)=>{const t=num(x.price),c=costOf(db,d,x.qty,t),p=t-c.total,low=num(db.set.rate)&&c.hours&&p/c.hours<num(db.set.rate);return `<button class="row" data-act="sel" data-i="${i}" aria-pressed="${i===d.sel}"><span><b>${szl(x,d.unit)}</b><small>цена ${money(t)}, расходы ${money(c.total)}</small></span><span class="r"><b class="${p<0?'lost':''}">${money(p)}</b><small class="${low?'lost':''}">${c.hours?money(p/c.hours)+' в час':'часы не указаны'}</small></span></button>`}).join('')}</div>
+    <h2>${szl(x,d.unit)}: ${pr<0?`доплачиваете ${money(-pr)}`:`остаётся ${money(pr)}`}</h2>${cake(layers(c,t).filter(x=>x.v>0||x.own),t)}${pr<0?'<p>Пунктир показывает вашу цену: она ниже расходов.</p>':''}
+    <div><div class="sum"><span>Ниже этой цены убыток</span><b>${money(p.zero)}</b></div>${c.hours&&num(db.set.rate)?`<div class="sum"><span>С оплатой ваших часов<br><small>${nf(c.hours)} ч по ${money(num(db.set.rate))}</small></span><b>${money(p.rec)}</b></div>`:''}</div>${c.hours&&num(db.set.rate)&&p.rec>t?`<button class="btn alt" data-act="recSize">Поставить ${money(p.rec)} за этот размер</button>`:''}${tail}`;
+  },
+  live(d){
+    const y=num(d.yield),tot=num(d.price)*(y||1),u=UN[d.unit];let c=costOf(db,eff(d),y||1,tot),p,pr;
+    const est=[...d.items,...d.packs].filter(i=>find('goods',i.id)?.est).length,miss=[...d.items,...d.packs].filter(i=>!num(find('goods',i.id)?.price)).length;
+    if(!c.ing&&!c.pack)return '<p class="m">Добавьте продукты и упаковку, и увидите, сколько остаётся вам. Прайс можно сохранить и без них.</p>';
+    if(!y)return '<p class="m">Укажите, сколько получается из рецепта.</p>';
+    const tail=`${miss?`<p class="note">Без цены: ${miss}. Расходы занижены.</p>`:''}${est?`<small>Примерных цен: ${est}. Исправьте их в разделе «Продукты».</small>`:''}`;
+    if(d.mode==='sizes')return this.table(d,tail);
+    d=eff(d);c=costOf(db,d,y,tot);p=prices(db,d);pr=tot-c.total;
+    return (tot?`<h2 class="${pr<0?'lost':''}">${pr<0?`Вы доплачиваете ${money(-pr)}`:`Остаётся ${money(pr)} из ${money(tot)}`}</h2>${cake(layers(c,tot).filter(x=>x.v>0||x.own),tot)}<p>${pr<0?'Пунктир показывает вашу цену: она ниже расходов.':`${nf(pr/tot*100,0)}% от цены, ${perHour(pr,c.hours)}.`}</p>`:`<h2>Расходы ${money(c.total)}</h2>${cake(layers(c,c.total).slice(0,4).filter(x=>x.v))}`)
+     +`<div><div class="sum"><span>Ниже этой цены убыток</span><b>${money(p.zero)} за ${u}</b></div>${c.hours&&num(db.set.rate)?`<div class="sum"><span>С оплатой ваших часов<br><small>${money(num(db.set.rate))} в час, если делать ${nf(y)} ${u}</small></span><b>${money(p.rec)} за ${u}</b></div>`:''}</div>${c.hours?num(db.set.rate)&&p.rec>num(d.price)?`<button class="btn alt" data-act="rec">Поставить ${money(p.rec)}</button>`:'':'<small>Укажите часы, и покажем, сколько выходит за час.</small>'}${tail}`;
+  },
+  html(d){
+    const rows=(k,kind,t)=>`${d[k].map((it,i)=>{const g=find('goods',it.id);return g?`<div class="it"><span>${esc(g.name)}</span><span class="inp"><input id="f-${k}-${i}" aria-label="${esc(g.name)}: количество" data-k="${k}.${i}.qty" value="${inNum(it.qty)}" inputmode="decimal" autocomplete="off" placeholder="0"><em>${UN[g.unit]}</em></span><button class="ic" data-act="rm" data-k="${k}" data-i="${i}" aria-label="Убрать ${esc(g.name)}">${svg('x')}</button></div>`:''}).join('')}<label class="inp"><select id="f-add-${k}" data-add="${k}" aria-label="${t}"><option value="">${t}</option><option value="+">Создать новую позицию</option>${db.goods.filter(g=>g.kind===kind&&!d[k].some(i=>i.id===g.id)).sort((a,b)=>a.name.localeCompare(b.name,'ru')).map(g=>`<option value="${esc(g.id)}">${esc(g.name)}</option>`).join('')}</select></label>`;
+    return form(head(d.id?esc(d.name||'Торт'):'Новый торт'),`<div class="sec">${F('name','Название',d.name,{t:1,p:'Медовик'})}<div class="two">${F('yield','Продукты ниже даны на',d.yield,{u:UN[d.unit],p:'2'})}${S('unit','Продаю',d.unit,[['kg','на вес, кг'],['pcs','поштучно']])}</div></div>
+    <div class="sec"><h2>Продукты</h2>${rows('items','food','Добавить продукт')}</div><div class="sec"><h2>Упаковка</h2>${rows('packs','pack','Добавить упаковку')}</div>
+    <div class="sec"><h2>Работа и расходы</h2><div class="two">${F('hours','Часов работы',d.hours,{u:'ч',p:'4'})}${F('extra','Свет, доставка',d.extra,{u:cur(),p:'0'})}</div><small>${d.unit==='kg'?'Считается на один торт. Часы и упаковку можно поменять для каждого размера ниже.':'Упаковка, свет и часы считаются на полную партию, продукты на заказанные штуки.'}</small></div>
+    <div class="sec"><h2>Прайс</h2><div class="chips" role="group" aria-label="Как считать цену"><button data-act="mode" data-v="one" aria-pressed="${d.mode==='one'}">Одна цена за ${UN[d.unit]}</button><button data-act="mode" data-v="sizes" aria-pressed="${d.mode==='sizes'}">${d.unit==='kg'?'Цена за размер':'Цена за набор'}</button></div>
+    ${d.mode==='one'?F('price',`Цена за ${UN[d.unit]}`,d.price,{u:cur()}):`${d.sizes.map((x,i)=>`<div class="size">${F(`sizes.${i}.qty`,x.name?esc(x.name):d.unit==='kg'?'Вес':'Штук',x.qty,{u:UN[d.unit]})}${F(`sizes.${i}.price`,'Цена за всё',x.price,{u:cur()})}<button class="ic" data-act="rm" data-k="sizes" data-i="${i}" aria-label="Убрать размер">${svg('x')}</button><details><summary>${d.unit==='kg'?'Название, часы, упаковка':'Название'}</summary><div>${F(`sizes.${i}.name`,'Название',x.name,{t:1,p:'Например, Бенто'})}${d.unit==='kg'?`<div class="two">${F(`sizes.${i}.hours`,'Часов работы',x.hours,{u:'ч',p:inNum(d.hours)||'0'})}${F(`sizes.${i}.pack`,'Упаковка',x.pack,{u:cur(),p:'общая'})}</div><small>Пустые поля возьмём из общих данных торта.</small>`:''}</div></details></div>`).join('')}
+    <div class="chips"><button data-act="addSize">Добавить ${d.unit==='kg'?'размер':'набор'}</button>${d.unit==='kg'&&!d.sizes.some(x=>num(x.qty)&&num(x.qty)<1)?'<button data-act="addSize" data-v="bento">Добавить бенто</button>':''}</div>
+    ${(o=>o.length?`<label class="inp"><select id="f-from" data-from="1" aria-label="Взять прайс у другого торта"><option value="">Взять прайс у другого торта</option>${o.map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select></label>`:'')(db.recipes.filter(x=>x.id!==d.id&&x.unit===d.unit&&many(x)))}`}
+    ${d.unit==='pcs'?F('min','Заказ от',d.min||'',{u:'шт',p:'1'}):''}</div>
+    <div class="sec" data-live>${this.live(d)}</div>${d.id?`<div class="sec"><button class="link" data-act="open" data-v="flavors" data-id="${esc(d.id)}">Сделать такой же с другим вкусом</button>${del('delRecipe','Удалить торт')}</div>`:''}`,`<button class="btn" data-act="saveRecipe">Сохранить торт</button>`);
+  }},
+good:{
+  init:id=>id?clone(find('goods',id)):{id:'',name:'',unit:'g',pack:'',price:'',kind:'food'},
+  live:d=>num(d.price)&&num(d.pack)?`<p class="note">${d.unit==='pcs'?`${money(num(d.price)/num(d.pack))} за штуку`:`${money(num(d.price)/num(d.pack)*1000)} за ${d.unit==='g'?'килограмм':'литр'}`}</p>`:'',
+  html(d){return form(head(d.id?esc(d.name):'Новая позиция'),`<div class="sec">${d.id?'':`<div class="chips">${START.map((s,i)=>(!!s[3])===(d.kind==='pack')?`<button data-act="start" data-i="${i}">${s[0]}</button>`:'').join('')}</div>`}${S('kind','Что это',d.kind,[['food','Продукт'],['pack','Упаковка']])}${F('name','Название',d.name,{t:1,p:d.kind==='pack'?'Коробка 30 см':'Масло 82,5%'})}<div class="two">${F('pack','В пачке',d.pack,{p:d.unit==='pcs'?'10':'1000'})}${S('unit','Единица',d.unit,[['g','граммы'],['ml','миллилитры'],['pcs','штуки']])}</div>${F('price','Цена за пачку',d.price,{u:cur()})}<div data-live>${this.live(d)}</div>${d.id?del('delGood'):''}</div>`,`<button class="btn" data-act="saveGood">Сохранить цену</button>`)}},
+order:{
+  init(id){if(id){const o=clone(find('orders',id)),r=find('recipes',o.recipe);return{...o,n:o.n||1,own:!r||Math.abs(listPrice(r,o)-o.total)>.004?1:0}}const r=db.recipes[0];return{id:'',client:'',recipe:r?.id||'',qty:r?defQty(r):'',date:day(3),total:r?priceFor(r,defQty(r)):'',n:1,pre:'',old:0,note:'',own:0}},
+  live(d){
+    const r=find('recipes',d.recipe);if(!r||!num(d.qty))return '';
+    const t=num(d.total),lp=listPrice(r,d),c=costOf(db,r,d.qty,t,r.unit==='kg'?num(d.n)||1:1),m=r2(mat(c)),got=d.id?paid(d):num(d.pre),p=t-c.total;
+    const off=many(r)&&!d.own&&!ladder(r).some(x=>Math.abs(num(x.qty)-num(d.qty))<1e-6),few=num(d.qty)<num(r.min);
+    return `${num(d.pre)&&!d.id&&db.set.cash?`<p>Когда пришла предоплата?</p><div class="chips"><button data-act="old" data-v="" aria-pressed="${!d.old}">Сейчас</button><button data-act="old" data-v="1" aria-pressed="${!!d.old}">Уже была среди моих денег</button></div>`:''}${lp&&Math.abs(lp-t)>.004?`<p class="note">По прайсу ${money(lp)}.</p><button class="btn alt" data-act="byList">Поставить по прайсу</button>`:''}${c.ing?'':'<p class="note">Продукты этого торта не внесены, поэтому прибыль завышена.</p>'}${few?`<p class="note">Вы указали заказ от ${nf(num(r.min))} шт.</p>`:''}${off?'<p class="note">Такого размера нет в прайсе. Сумму посчитали по соседним, её можно поправить.</p>':''}<h2 class="${p<0?'lost':''}">${p<0?'Убыток':'Прибыль'} ${money(Math.abs(p))}</h2>${cake(layers(c,t).filter(x=>x.v>0||x.own),t)}<p class="note">${got>t?`Предоплата больше суммы заказа на ${money(got-t)}.`:got<m?`Продукты и упаковка стоят ${money(m)}, а предоплата ${money(got)}. ${money(m-got)} придётся вложить из своих.`:`Предоплата покрывает продукты и упаковку (${money(m)}).`}</p>`;
+  },
+  html(d){
+    if(!db.recipes.length)return form(head('Новый заказ'),'<div class="sec"><p>Сначала добавьте торт: название и цену. Продукты можно внести позже.</p></div>','<button class="btn" data-act="open" data-v="recipe">Добавить торт</button>');
+    const r=find('recipes',d.recipe),opts=db.recipes.map(x=>[x.id,x.name]);if(!r)opts.unshift([d.recipe,'Выберите торт']);
+    return form(head(d.id?'Изменить заказ':'Новый заказ'),`<div class="sec">${F('client','Клиент',d.client,{t:1,p:'Имя или повод'})}${S('recipe','Что готовим',d.recipe,opts)}${r&&many(r)?`<div class="chips" role="group" aria-label="Размер из прайса">${ladder(r).filter(x=>num(x.price)).map(x=>`<button data-act="size" data-i="${num(x.qty)}" aria-pressed="${Math.abs(num(x.qty)-num(d.qty))<1e-6}">${x.name?esc(x.name):nf(num(x.qty))+' '+UN[r.unit]}, ${money(x.price)}</button>`).join('')}</div>`:''}${r?.unit==='pcs'?`<div class="two">${F('qty','Сколько',d.qty,{u:'шт'})}${F('date','Когда отдать',d.date,{t:'date'})}</div>`:`<div class="two">${F('qty','Вес одного торта',d.qty,{u:'кг'})}${F('n','Сколько таких',d.n,{u:'шт'})}</div>${F('date','Когда отдать',d.date,{t:'date'})}`}${F('total','Сумма заказа',d.total,{u:cur()})}${d.id?'':`${F('pre','Предоплата уже получена',d.pre,{u:cur(),p:'0'})}<div class="chips">${[...new Set([30,num(db.set.pre),100])].filter(Boolean).map(x=>`<button data-act="pre" data-i="${x}">${nf(x)}%</button>`).join('')}</div>`}${F('note','Заметка',d.note,{t:1,p:'Надпись, декор, аллергия'})}</div><div class="sec" data-live>${this.live(d)}</div>`,`<button class="btn" data-act="saveOrder">Сохранить заказ</button>`)}},
+card:{
+  init:id=>({id,sum:'',pdate:today()}),live:()=>'',
+  html(d){
+    const o=find('orders',d.id);if(!o)return form(head('Заказ'),'<div class="sec"><p>Этот заказ удалён.</p></div>','<button class="btn" data-act="back">К заказам</button>');
+    const c=orderCost(db,o),left=r2(o.total-paid(o)),p=r2(o.total-c.total);
+    return form(head(esc(o.client||'Без имени'),`<p>${esc(o.title)}, ${esc(qt(o))}. ${o.done?(o.cancel?'Отменён ':'Отдали ')+nice(o.done):'Отдать '+nice(o.date)}.</p>${o.note?`<p>${esc(o.note)}</p>`:''}`),`${o.done?'':`<div class="sec"><div class="chips"><button data-act="bought" aria-pressed="${!!o.bought}">${o.bought?'Продукты куплены':'Отметить: продукты куплены'}</button></div></div>`}<div class="sec"><h2>Оплата</h2><div>${o.pays.map((x,i)=>`<div class="sum"><span>${nice(x.date)}</span><span><b>${money(x.sum)}</b> <button class="link" data-act="delPay" data-i="${i}" data-sure="1" style="margin-left:10px">Убрать</button></span></div>`).join('')}<div class="sum t"><span>${left>0?'Осталось получить':left<0?'Переплата':'Оплачен полностью'}</span><span>${left?money(Math.abs(left)):money(o.total)}</span></div></div>
+    ${left>0?`<details ${o.done?'open':''}><summary>${o.done?'Записать оплату':'Пришла часть оплаты'}</summary><div style="display:grid;gap:12px"><div class="two">${F('sum','Сколько пришло',d.sum===''?left:d.sum,{u:cur()})}${F('pdate','Когда',d.pdate,{t:'date'})}</div><button class="btn alt" data-act="pay">Записать оплату</button></div></details><button class="btn alt" data-act="copy">Скопировать текст клиенту</button>`:''}</div>
+    <div class="sec"><h2 class="${p<0?'lost':''}">${p<0?'Убыток':'Прибыль'} ${money(Math.abs(p))}${c.hours&&p>0?', '+perHour(p,c.hours):''}</h2>${c.ing||o.cancel?'':'<p class="note">Продукты этого торта не внесены, поэтому прибыль завышена.</p>'}${cake(layers(c,o.total).filter(x=>x.v>0||x.own),o.total)}</div>
+    <div class="sec">${o.done?`<button class="link" data-act="open" data-v="fix" data-id="${esc(o.id)}">Изменить дату, клиента, заметку</button>${o.cancel?'':'<button class="link" data-act="undone">Вернуть в работу</button>'}`:`<button class="link" data-act="open" data-v="order" data-id="${esc(o.id)}">Изменить заказ</button><button class="link" data-act="open" data-v="cancel" data-id="${esc(o.id)}">Клиент отменил</button>`}${del('delOrder','Удалить запись с оплатами')}</div>`,o.done?`<button class="btn alt" data-act="back">К заказам</button>`:left>0?`<button class="btn" data-act="give" data-v="1">Отдала, получила ${money(left)}</button><button class="btn alt" data-act="give" data-v="">Отдала, оплатят позже</button>`:`<button class="btn" data-act="give" data-v="">Отдала заказ</button>`)}},
+spend:{
+  init:id=>({for:[],...(id?clone(find('spend',id)):{id:'',kind:'stock',sum:'',date:today(),note:''})}),
+  live:d=>`<p class="note">${{stock:'На заработок с торта это не влияет: продукты уже посчитаны в каждом торте. Просто денег станет меньше.',run:'То, что заложено в торты, прибыль не уменьшит. Остальное вычтем из прибыли месяца.',tax:'Налог уже учтён в отданных тортах по ставке из настроек.',other:'Уменьшит прибыль месяца.',self:(()=>{const t=till(db).free+(d.id?(x=>x?.kind==='self'?x.sum:0)(find('spend',d.id)):0);return num(d.sum)>Math.max(0,t)?`Свободно только ${money(Math.max(0,t))}. Остальное понадобится на заказы.`:db.set.cash||db.demo?`Свободно ${money(t)}, на записанные заказы хватит.`:'Сначала укажите на главном экране, сколько у вас денег, тогда подскажем, хватит ли на заказы.'})()}[d.kind]}</p>`,
+  html(d){return form(head(d.id?'Расход':'Новый расход'),`<div class="sec"><div class="chips" role="group" aria-label="Тип расхода">${Object.entries(KIND).map(([k,l])=>`<button data-act="kind" data-v="${k}" aria-pressed="${d.kind===k}">${l}</button>`).join('')}</div><div class="two">${F('sum','Сумма',d.sum,{u:cur()})}${F('date','Дата',d.date,{t:'date'})}</div>${d.kind==='stock'?(a=>a.length?`<h2>Под какие заказы купили?</h2><div class="chips">${a.map(o=>`<button data-act="forOrder" data-v="${esc(o.id)}" aria-pressed="${d.for.includes(o.id)}">${esc(o.client||o.title)}, ${nice(o.date)}</button>`).join('')}</div><small>Отметьте, если всё нужное на заказ уже куплено. Тогда перестанем откладывать деньги на его продукты.</small>`:'')(db.orders.filter(o=>!o.done&&(!o.bought||d.for.includes(o.id)))):''}${F('note','На что',d.note,{t:1,p:'Например, масло и сыр'})}<div data-live>${this.live(d)}</div>${d.id?del('delSpend','Удалить расход'):''}</div>`,`<button class="btn" data-act="saveSpend">Сохранить расход</button>`)}},
+settings:{
+  init:()=>clone(db.set),live:()=>'',
+  html:d=>form(head('Настройки'),`<div class="sec">${S('cur','Валюта',d.cur,[['BYN','Белорусский рубль'],['RUB','Российский рубль'],['KZT','Тенге']])}<small>Меняется только знак, суммы не пересчитываются по курсу.</small>${F('rate','Сколько хочу получать за час',d.rate||'',{u:CUR[d.cur],p:'Необязательно'})}<div class="two">${F('tax','Налог с продажи',d.tax,{u:'%'})}${F('waste','Потери продуктов',d.waste,{u:'%'})}</div><small>Ставку налога возьмите из своего режима. Потери: пробы, остатки в миске, брак.</small>${F('pre','Обычная предоплата',d.pre,{u:'%'})}</div><div class="sec"><button class="btn alt" data-act="open" data-v="cash">Исправить, сколько у меня денег</button></div><div class="sec"><details><summary>Резервная копия</summary><div style="display:grid;gap:12px"><p>Скопируйте и отправьте себе в «Избранное». Если данные пропадут, вставьте текст сюда.</p><button class="btn alt" data-act="backup">Скопировать копию</button><label class="f">Текст копии<span class="inp"><input id="f-restore" type="text" autocomplete="off"></span></label><button class="btn alt" data-act="restore" data-sure="1">Восстановить из копии</button><small>Нынешние данные заменятся.</small></div></details></div><div class="sec">${del('wipe','Стереть все данные')}<small>Версия ${VER}</small></div>`,`<button class="btn" data-act="saveSet">Сохранить настройки</button>`)}
+};
+
+/* ---------- отрисовка и действия ---------- */
+const top=()=>stack.at(-1);
+function draw(keep){
+  const m=$('main'),y=keep&&m?m.scrollTop:0,v=top();
+  const demo=db.demo?`<div class="demo"><span>Данные для примера</span><button class="link" data-act="wipe" data-sure="1">Начать с нуля</button></div>`:'';
+  $('#view').innerHTML=v?V[v.n].html(v.d):`${demo}<main>${T[tab]()}</main><nav aria-label="Разделы">${[['money','Деньги'],['orders','Заказы'],['recipes','Торты'],['goods','Продукты']].map(([k,l])=>`<button data-act="tab" data-v="${k}" ${tab===k?'aria-current="page"':''}>${svg(k)}${l}</button>`).join('')}</nav>`;
+  $('main').scrollTop=y;
+  if(tg&&!v)try{tg.disableClosingConfirmation()}catch{}
+  if(tg)v&&!(v.n==='start'&&!v.d.step&&fresh())?tg.BackButton.show():tg.BackButton.hide();
+}
+let tt;const toast=s=>{$('#toast').textContent=s;clearTimeout(tt);tt=setTimeout(()=>$('#toast').textContent='',4200)};
+const buzz=t=>{try{tg?.HapticFeedback.notificationOccurred(t)}catch{}};
+const bad=(s,id)=>{toast(s);buzz('error');id&&$('#f-'+id)?.focus()};
+const snapOf=d=>JSON.stringify(d,(k,v)=>k==='sel'?undefined:v);
+const open=(n,id,x)=>{$('#toast').textContent='';if(!stack.length)tabY=$('main').scrollTop;const d=V[n].init(id);stack.push({n,d,was:snapOf(d),...x});draw()};
+const pop=()=>{$('#ask').hidden=true;stack.pop();draw();if(!stack.length)$('main').scrollTop=tabY};
+const back=()=>{
+  const v=top();if(!$('#ask').hidden){$('#ask').hidden=true;return}
+  if(v?.n==='start'){if(v.d.step){v.d.step--;return draw()}if(fresh())return}
+  else if(v&&!['card','cancel'].includes(v.n)&&v.was&&snapOf(v.d)!==v.was){$('#ask').hidden=false;$('#ask .btn').focus();return}
+  pop()};
+const put=(k,x)=>{const i=db[k].findIndex(y=>y.id===x.id);i<0?db[k].push(x):db[k][i]=x};
+const fin=s=>{save();buzz('success');pop();if(s)toast(s)};
+const live=()=>{const v=top(),e=$('[data-live]');if(e)e.innerHTML=V[v.n].live(v.d)};
+const drop=(k,s)=>{db[k]=db[k].filter(x=>x.id!==top().d.id);fin(s)};
+const A={
+  boot,back,stay:()=>{$('#ask').hidden=true},leave:()=>pop(),tab:e=>{tab=e.v;tabY=0;doneN=30;draw()},moreDone:()=>{doneN+=50;draw(1)},open:e=>open(e.v,e.id),
+  mon:e=>{const d=dt(mon+'-01');d.setMonth(d.getMonth()+ +e.v);mon=iso(d).slice(0,7);draw(1)},
+  sample:()=>{db=sample();stack=[];tab='money';save();draw()},
+  skip:()=>{db.skip=1;delete db.draft;stack=[];save();draw();open('recipe')},
+  noTpl:()=>{stack.pop();open('recipe')},
+  flav:e=>{const a=top().d.set,i=a.indexOf(e.v);i<0?a.push(e.v):a.splice(i,1);draw(1)},
+  saveFlav(){
+    const d=top().d,r=find('recipes',d.from),seen=new Set(db.recipes.map(x=>x.name.toLowerCase()));
+    const a=[...d.set,...d.own.split(',').map(x=>x.trim())].filter(n=>n&&!seen.has(n.toLowerCase())&&seen.add(n.toLowerCase()));
+    if(!a.length)return bad('Выберите вкус или впишите свой, которого ещё нет');
+    for(const name of a){const x={...clone(r),id:uid(),name};if(r.items.length)x.like=r.like||r.name;db.recipes.push(x)}
+    const led=!!db.guide;mark('more');if(!led)tab='recipes';fin(`Добавили ${a.length} ${plural(a.length,'вкус','вкуса','вкусов')}`)},
+  why:e=>{top().d.why=e.v;live()},old:e=>{top().d.old=e.v?1:0;live()},keep:e=>{top().d.keep=e.v;draw(1)},lost:e=>{top().d.lost=!!e.v;draw(1)},
+  byList:()=>{const d=top().d;d.own=0;d.total=listPrice(find('recipes',d.recipe),d);draw(1)},
+  bought:()=>{const o=find('orders',top().d.id);o.bought=o.bought?0:1;save();draw(1);toast(o.bought?'Больше не откладываем деньги на эти продукты':'Снова откладываем деньги на продукты')},
+  forOrder:e=>{const a=top().d.for,i=a.indexOf(e.v);i<0?a.push(e.v):a.splice(i,1);draw(1)},
+  saveFix(){const d=top().d,o=find('orders',d.id);if(!d.done)return bad('Укажите дату','done');Object.assign(o,{client:d.client.trim(),note:d.note.trim(),done:d.done});fin('Сохранено')},
+  saveCancel(){
+    const d=top().d,o=find('orders',d.id),p=paid(o),c=orderCost(db,o);
+    if(p&&d.keep==='mine'){const t=r2(p*num(db.set.tax)/100),k={ing:d.lost?c.ing:0,pack:d.lost?c.pack:0,extra:0,tax:t,hours:0};k.total=r2(k.ing+k.pack+t);Object.assign(o,{cancel:1,done:today(),total:p,cost:k});return fin('Заказ отменён, предоплата осталась у вас')}
+    db.orders=db.orders.filter(x=>x!==o);stack.pop();fin('Заказ отменён')},
+  pick:e=>{const d=top().d;if(d.t!==e.v)pick(d,e.v);d.step=1;keepDraft(d);draw()},
+  cur:e=>{const d=top().d;d.cur=e.v;d.rows.forEach(x=>{if(x.est)x.price=guess(x.g,d.cur)});draw(1)},
+  rmRow:e=>{const d=top().d;if(d.rows.length<2)return bad('Оставьте хотя бы один продукт');d.rows.splice(+e.i,1);draw(1)},
+  next(){
+    const d=top().d;
+    if(d.step===1){if(!d.name.trim())return bad('Напишите название','name');if(!num(d.yield))return bad(d.unit==='kg'?'Укажите вес':'Укажите, сколько штук','yield');if(!num(d.price))return bad('Укажите, за сколько продаёте','price');d.more=(d.more||[]).filter(x=>num(x.price)||num(x.qty)&&String(x.price).trim());if(d.more.some(x=>!num(x.qty)))return bad('Укажите вес для каждой цены');if(new Set([num(d.yield),...d.more.map(x=>num(x.qty))]).size<=d.more.length)return draw(1),bad('Два размера с одинаковым весом. Измените или уберите один');const f=fall([{qty:d.yield,price:d.price},...d.more]);if(f)return bad(`${nf(num(f[1].qty))} кг дешевле, чем ${nf(num(f[0].qty))} кг. Проверьте вес и цену`);fit(d)}
+    if(d.step===2&&!d.rows.some(x=>num(x.qty)&&num(x.price)))return bad('Укажите количество и цену хотя бы для одного продукта');
+    if(d.step===2&&d.rows.some(x=>!String(x.name).trim()))return bad('Напишите название своего продукта');
+    d.step++;$('#toast').textContent='';keepDraft(d);draw()},
+  finish(){
+    const d=top().d,first=!db.recipes.length;if(first)db.set.cur=d.cur;db.set.rate=num(d.rate);
+    const x={id:uid(),name:d.name.trim(),unit:d.unit,yield:num(d.yield),price:r2(num(d.price)/num(d.yield)),hours:num(d.hours),extra:0,items:[],packs:[],sizes:d.more?.length?ladder({sizes:[{qty:d.yield,price:d.price},...d.more]}).map(z=>({name:z.name||'',qty:num(z.qty),price:num(z.price),hours:'',pack:''})):[]};
+    for(const w of d.rows.filter(w=>num(w.qty))){const g={id:w.id||uid(),name:w.name,unit:w.unit,kind:w.kind,pack:num(w.pack),price:num(w.price)};if(w.est)g.est=1;put('goods',g);x[w.kind==='pack'?'packs':'items'].push({id:g.id,qty:num(w.qty)})}
+    put('recipes',x);delete db.draft;if(first&&!db.demo)db.guide={};stack=[];tab=db.guide&&first?'money':'recipes';save();buzz('success');draw();toast('Торт сохранён')},
+  later:e=>{mark(e.v);save();draw()},
+  saveCash(){
+    const d=top().d;if(!isNum(d.now))return bad('Укажите сумму, можно 0','now');
+    const f=r2(num(d.now)-till(db).cash),first=!db.set.cash;
+    if(!first&&f<-.004){if(!d.why)return bad('Отметьте, куда ушли деньги, или «Не знаю»');if(d.why!=='none')db.spend.push({id:uid(),kind:d.why,sum:-f,date:today(),note:'Исправление суммы'})}
+    db.set.start=startFor(db,num(d.now));db.set.cash=1;mark('cash');fin(first?'Готово. Теперь видно, сколько можно взять себе':'Сумма исправлена')},
+  wipe:()=>{const s=db.demo?blank().set:db.set;db={...blank(),set:{...s,start:0,cash:0}};tab='money';save();enter()},
+  rm:e=>{top().d[e.k].splice(+e.i,1);draw(1)},
+  mode:e=>{const d=top().d;d.mode=e.v;if(e.v==='sizes'&&!d.sizes.length)d.sizes=(d.unit==='kg'?[1,2,3]:[6,12]).map(q=>({name:'',qty:q,price:num(d.price)?r2(num(d.price)*q):'',hours:'',pack:''}));draw(1)},
+  addSize:e=>{const d=top().d,q=ladder(d).at(-1),n=e.v==='bento'?{name:'Бенто',qty:.5}:{name:'',qty:q?num(q.qty)+(d.unit==='kg'?1:6):d.unit==='kg'?1:6};const x={price:'',hours:'',pack:'',...n};e.v==='bento'?d.sizes.unshift(x):d.sizes.push(x);draw(1);document.getElementById(`f-sizes.${d.sizes.indexOf(x)}.price`)?.focus()},
+  sel:e=>{top().d.sel=+e.i;live()},
+  recSize:()=>{const d=top().d,x=ladder(d).filter(x=>num(x.price))[d.sel];x.price=sizePrices(db,d,x.qty).rec;draw(1)},
+  size:e=>{const d=top().d;d.qty=+e.i;d.own=0;d.total=listPrice(find('recipes',d.recipe),d);draw(1)},
+  more:e=>{const d=top().d;d.more=d.more||[];d.more.push({name:+e.v&&+e.v<1?'Бенто':'',qty:+e.v||'',price:''});draw(1);document.getElementById(`f-more.${d.more.length-1}.${+e.v?'price':'qty'}`)?.focus()},
+  rec:()=>{const d=top().d;d.price=prices(db,d).rec;draw(1)},
+  start:e=>{const s=START[+e.i];Object.assign(top().d,{name:s[0],unit:s[1],pack:s[2],kind:s[3]?'pack':'food'});draw(1);$('#f-price').focus()},
+  pre:e=>{const d=top().d;d.pre=r2(num(d.total)*e.i/100);draw(1)},
+  kind:e=>{top().d.kind=e.v;draw(1)},
+  saveRecipe(){
+    const d=top().d;if(!d.name.trim())return bad('Напишите название','name');
+    for(const k of ['items','packs']){const i=d[k].findIndex(x=>!num(x.qty));if(i>=0){bad(`Укажите, сколько уходит: ${find('goods',d[k][i].id)?.name||'продукт'}`);return $(`#f-${k}-${i}`)?.focus()}}
+    if(d.items.length+d.packs.length&&!num(d.yield))return bad('Укажите, на какой вес или количество даны продукты','yield');
+    if(!d.items.length&&d.mode==='one'&&!num(d.price))return bad('Укажите цену или добавьте продукты','price');
+    const busyO=d.id&&find('recipes',d.id).unit!==d.unit&&db.orders.find(o=>!o.done&&o.recipe===d.id);if(busyO)return bad(`Нельзя сменить кг и штуки, пока открыт заказ: ${busyO.client||'без имени'}`,'unit');
+    const isNew=!d.id,x={id:d.id||uid(),name:d.name.trim(),unit:d.unit,yield:num(d.yield)||1,price:num(d.price),hours:num(d.hours),extra:num(d.extra),min:d.unit==='pcs'?num(d.min):0,sizes:[]};
+    for(const k of ['items','packs'])x[k]=d[k].filter(i=>num(i.qty)).map(i=>({id:i.id,qty:num(i.qty)}));
+    if(d.mode==='sizes'){
+      const a=d.sizes.filter(z=>num(z.qty)||num(z.price)),e=a.find(z=>!num(z.qty)||!num(z.price));
+      if(!a.length)return bad('Добавьте хотя бы один размер с ценой');
+      if(e){const i=d.sizes.indexOf(e);return bad(num(e.qty)?`Укажите цену за ${nf(num(e.qty))} ${UN[d.unit]}`:'Укажите вес или количество для каждой цены'),document.getElementById(`f-sizes.${i}.${num(e.qty)?'price':'qty'}`)?.focus()}
+      if(new Set(a.map(z=>num(z.qty))).size<a.length)return bad('Два размера с одинаковым весом. Оставьте один');
+      const f=fall(a);if(f)return bad(`${nf(num(f[1].qty))} ${UN[d.unit]} дешевле, чем ${nf(num(f[0].qty))} ${UN[d.unit]}. Проверьте вес и цену`);
+      x.sizes=ladder({sizes:a}).map(z=>({name:(z.name||'').trim(),qty:num(z.qty),price:num(z.price),hours:num(z.hours)||'',pack:String(z.pack??'').trim()===''?'':num(z.pack)}));
+      x.price=r2(x.sizes[0].price/x.sizes[0].qty);
+    }
+    put('recipes',x);db.orders.forEach(o=>{if(!o.done&&o.recipe===x.id){o.title=x.name;o.unit=x.unit;o.size=nameAt(x,o.qty);o.cost=orderCost(db,o)}});
+    const below=stack.at(-2);if(below?.n==='order'&&isNew)below.d=V.order.init();
+    if(isNew&&stack.length<2)tab='recipes';fin('Торт сохранён')},
+  delRecipe(){const id=top().d.id,o=db.orders.find(o=>!o.done&&o.recipe===id);if(o)return bad(`Сначала отдайте или отмените заказ: ${o.client||'без имени'}`);drop('recipes','Торт удалён, прошлые заказы остались')},
+  saveGood(){
+    const v=top(),d=v.d;if(!d.name.trim())return bad('Напишите название','name');if(!num(d.pack))return bad('Укажите, сколько в пачке','pack');if(!num(d.price))return bad('Укажите цену за пачку','price');
+    const old=d.id&&find('goods',d.id),use=old&&old.unit!==d.unit&&db.recipes.find(r=>[...r.items,...r.packs].some(i=>i.id===d.id));if(use)return bad(`Единицу менять нельзя: продукт есть в торте «${use.name}». Создайте новый`,'unit');
+    const x={id:d.id||uid(),name:d.name.trim(),unit:d.unit,kind:d.kind,pack:num(d.pack),price:num(d.price)};put('goods',x);
+    if(v.to)stack.at(-2).d[x.kind==='pack'?'packs':'items'].push({id:x.id,qty:''});
+    const n=d.id?db.recipes.filter(r=>[...r.items,...r.packs].some(i=>i.id===x.id)).length:0;
+    fin(n?`Пересчитали ${n} ${plural(n,'торт','торта','тортов')}`:'Сохранено')},
+  delGood(){const id=top().d.id,r=db.recipes.find(r=>[...r.items,...r.packs].some(i=>i.id===id));if(r)return bad(`Сначала уберите из торта «${r.name}»`);drop('goods','Удалено')},
+  saveOrder(){
+    const d=top().d,r=find('recipes',d.recipe);if(!r)return bad('Выберите торт','recipe');if(!num(d.qty))return bad('Укажите количество','qty');if(!num(d.total))return bad('Укажите сумму заказа','total');
+    const led=!!guide(),n=r.unit==='kg'?Math.max(1,Math.round(num(d.n))):1,x={...(d.id?find('orders',d.id):{}),id:d.id||uid(),n,client:d.client.trim(),recipe:r.id,title:r.name,size:nameAt(r,d.qty),unit:r.unit,qty:num(d.qty),date:d.date,total:r2(num(d.total)),note:d.note.trim(),done:'',pays:d.id?d.pays:num(d.pre)?[{date:today(),sum:r2(num(d.pre))}]:[]};
+    x.cost=costOf(db,r,x.qty,x.total,n);if(!d.id&&d.old&&db.set.cash)db.set.start=r2((+db.set.start||0)-num(d.pre));put('orders',x);if(!d.id&&!led)tab='orders';fin('Заказ сохранён')},
+  pay(){const d=top().d,o=find('orders',d.id),s=r2(num($('#f-sum').value));if(!s)return bad('Укажите сумму','sum');if(!d.pdate)return bad('Укажите дату','pdate');o.pays.push({date:d.pdate,sum:s});d.sum='';save();buzz('success');draw(1);toast('Оплата записана')},
+  delPay(e){find('orders',top().d.id).pays.splice(+e.i,1);save();draw(1)},
+  // повторная выдача без изменений возвращает прежнюю дату и расходы
+  give(e){const o=find('orders',top().d.id),l=r2(o.total-paid(o)),k=[o.recipe,o.qty,o.n||1,o.total].join();if(e.v&&l>0)o.pays.push({date:today(),sum:l});
+    if(o.was?.k===k){o.cost=o.was.cost;o.done=o.was.done}else{o.cost=orderCost(db,o);o.done=today()}delete o.was;
+    save();buzz('success');draw();toast(`Прибыль ${plain(r2(o.total-o.cost.total))} попала в итог месяца`)},
+  undone(){const o=find('orders',top().d.id);o.was={done:o.done,cost:o.cost,k:[o.recipe,o.qty,o.n||1,o.total].join()};o.done='';save();draw()},
+  delOrder:()=>drop('orders','Заказ удалён'),
+  async copy(){
+    const o=find('orders',top().d.id),p=paid(o),left=r2(o.total-p),want=Math.min(o.total,Math.ceil(o.total*num(db.set.pre)/100));
+    const t=`Здравствуйте! Ваш заказ: ${o.title}, ${qt(o)}${o.date?', на '+nice(o.date):''}. Стоимость ${plain(o.total)}. `+(o.done?`Осталось доплатить ${plain(left)}.`:p||!want?`Получено ${plain(p)}, остаток ${plain(left)} при получении.`:`Чтобы закрепить дату, нужна предоплата ${plain(want)}.${want<o.total?` Остаток ${plain(r2(o.total-want))} при получении.`:''}`);
+    try{await navigator.clipboard.writeText(t);toast('Текст скопирован, вставьте его в чат с клиентом')}catch{toast(t)}},
+  async backup(){try{await navigator.clipboard.writeText(JSON.stringify(db));toast('Копия в буфере, вставьте её в «Избранное»')}catch{toast('Не удалось скопировать')}},
+  restore(){
+    let d;try{d=JSON.parse($('#f-restore').value.trim().replace(/</g,'‹'));if(!d.set||!['goods','recipes','orders','spend'].every(k=>Array.isArray(d[k])))throw 0}catch{return bad('Это не похоже на копию. Вставьте текст целиком','restore')}
+    db={...blank(),...d,set:{...blank().set,...d.set}};tab='money';save();enter();toast('Данные восстановлены')},
+  async copyPrice(){
+    const g=new Map();for(const r of db.recipes){const l=many(r)?ladder(r).map(x=>`${x.name?x.name+' ':''}${nf(x.qty)} ${UN[r.unit]}: ${plain(x.price)}`):num(r.price)?[`${plain(num(r.price))} за ${UN[r.unit]}`]:[];if(!l.length)continue;if(num(r.min))l.push(`Заказ от ${nf(r.min)} шт`);const k=l.join('\n');g.set(k,[...(g.get(k)||[]),r.name])}
+    if(!g.size)return bad('Сначала укажите цены');const t=[...g].map(([k,n])=>n.join(', ')+'\n'+k).join('\n\n');
+    try{await navigator.clipboard.writeText(t);toast('Прайс скопирован, вставьте его в чат')}catch{toast(t)}},
+  saveSpend(){const d=top().d;if(!num(d.sum))return bad('Укажите сумму','sum');if(!d.date)return bad('Укажите дату','date');put('spend',{id:d.id||uid(),kind:d.kind,sum:r2(num(d.sum)),date:d.date,note:d.note.trim(),...(d.kind==='stock'&&d.for.length?{for:d.for}:{})});if(d.kind==='stock'){db.orders.forEach(o=>{if(d.for.includes(o.id))o.bought=1});mark('spend')}mon=d.date.slice(0,7);fin('Расход записан')},
+  delSpend:()=>drop('spend','Расход удалён'),
+  saveSet(){const d=top().d;if(num(d.tax)>90)return bad('Проверьте ставку налога','tax');db.set={...db.set,cur:d.cur,...Object.fromEntries(['tax','waste','rate','pre'].map(k=>[k,num(d[k])]))};db.set.pre=Math.min(100,db.set.pre);fin('Настройки сохранены')}
+};
+document.addEventListener('click',ev=>{
+  const b=ev.target.closest('[data-act]');if(!b)return;
+  if(b.dataset.sure==='1'){const t=b.textContent;b.dataset.sure='2';b.textContent=b.dataset.act==='wipe'?'Точно стереть?':'Точно? Нажмите ещё раз';setTimeout(()=>{if(b.isConnected){b.dataset.sure='1';b.textContent=t}},3500);return}
+  if(/^(save(?!Flav)|next|finish|pay$)/.test(b.dataset.act)){const x=[...document.querySelectorAll('#view input[inputmode=decimal]')].find(i=>i.value.trim()&&(!isNum(i.value)||!num(i.value)&&/[1-9]/.test(i.value)));if(x){x.focus();return bad(`Непонятное число: ${x.value}`)}}
+  A[b.dataset.act](b.dataset);
+});
+document.addEventListener('input',ev=>{
+  const k=ev.target.dataset.k,v=top();if(!k||!v)return;
+  const p=k.split('.'),l=p.pop();p.reduce((o,x)=>o[x],v.d)[l]=ev.target.value;
+  if(v.n==='start'&&p[0]==='rows'){const w=v.d.rows[p[1]];if(l==='price')w.est=0;else w.own=1}
+  if(v.n==='start')keepDraft(v.d);else if(tg)try{tg.enableClosingConfirmation()}catch{}
+  if(v.n==='order'){ // сумма идёт за весом, пока её не поправили руками
+    const d=v.d,r=find('recipes',d.recipe);
+    if(k==='total')d.own=1;
+    if(k==='recipe'&&r){d.own=0;d.qty=defQty(r)}
+    if((k==='qty'||k==='n'||k==='recipe')&&r&&!d.own){d.total=listPrice(r,d);if(k!=='recipe')$('#f-total').value=inNum(d.total)}
+    if(k==='qty')document.querySelectorAll('[data-act=size]').forEach(b=>b.setAttribute('aria-pressed',Math.abs(b.dataset.i-num(d.qty))<1e-6));
+  }
+  if(ev.target.dataset.re)draw(1);else live();
+});
+document.addEventListener('change',ev=>{
+  if(ev.target.dataset.from&&ev.target.value){top().d.sizes=clone(find('recipes',ev.target.value).sizes);draw(1);return toast('Прайс перенесён, можно поправить')}
+  if(ev.target.dataset.row&&ev.target.value){const d=top().d,g=ev.target.value,own=g==='+',[name,unit,pack,,pk]=own?['','g',1000]:G[g],old=own?null:db.goods.find(x=>x.name.toLowerCase()===name.toLowerCase()&&x.unit===unit);
+    d.rows.push({g:own?'':g,own:1,qty:'',id:old?.id||'',name,unit,kind:pk?'pack':'food',pack:old?.pack||pack,price:old?old.price:own?'':guess(g,d.cur),est:old?old.est||0:own?0:1});draw(1);return document.getElementById(`f-rows.${d.rows.length-1}.${own?'name':'qty'}`)?.focus()}
+  const k=ev.target.dataset.add,x=ev.target.value;if(!k||!x)return;
+  if(x==='+'){open('good','',{to:k});if(k==='packs'){Object.assign(top().d,{kind:'pack',unit:'pcs',pack:1});draw()}}
+  else{const a=top().d[k];a.push({id:x,qty:''});draw(1);$(`#f-${k}-${a.length-1}`)?.focus()}
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&stack.length)back()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&dirty){clearTimeout(timer);push()}});
+window.addEventListener('online',()=>dirty&&push());
+if(tg){
+  const theme=()=>{document.documentElement.dataset.theme=tg.colorScheme;try{const d=tg.colorScheme==='dark';tg.setHeaderColor(d?'#3a1820':'#ffdfe5');tg.setBackgroundColor(d?'#1b1012':'#ffffff')}catch{}};
+  theme();tg.onEvent('themeChanged',theme);tg.BackButton.onClick(back);tg.ready();tg.expand();try{tg.disableVerticalSwipes()}catch{}
+}
+// Заставка: идёт, пока грузятся данные, и не короче своей анимации. Нажатие пропускает
+{
+  const el=$('#splash'),hide=()=>{if(el.classList.contains('out'))return;el.classList.add('out');setTimeout(()=>el.remove(),320)};
+  let seen=false;try{seen=!!localStorage.getItem(KEY)}catch{}
+  el.onclick=hide;
+  Promise.all([boot(),new Promise(f=>setTimeout(f,seen?1900:2800))]).then(hide,hide);
+  setTimeout(hide,8000);
+}
+}
+</script></body></html>
