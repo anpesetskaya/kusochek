@@ -330,7 +330,9 @@ let db,rev=0,tab='money',mon=today().slice(0,7),stack=[],dirty=false,busy=false,
 const KEY='skt:'+(tg?.initDataUnsafe?.user?.id||'demo');
 const local=()=>{try{localStorage.setItem(KEY,JSON.stringify({rev,dirty,sents,base:tg?base:null,data:db}))}catch{}};
 // window.SERVER ставит server.py. Без него данные лежат в облаке Telegram
-const VER='09.12.2026, 6',hasCloud=!!tg?.CloudStorage&&(tg.isVersionAtLeast?.('6.9')??false),cloud=hasCloud?cloudStore(tg.CloudStorage):null;
+// Канал поддержки: ник без @. Если пусто, кнопки в профиле нет
+const HELP='po_kusochku_help';
+const VER='09.12.2026, 7',hasCloud=!!tg?.CloudStorage&&(tg.isVersionAtLeast?.('6.9')??false),cloud=hasCloud?cloudStore(tg.CloudStorage):null;
 const api=window.SERVER?(method,body)=>fetch('/api/state',{method,body,headers:{Authorization:'tma '+tg.initData,'Content-Type':'application/json'}}):async(method,body)=>{
   if(!cloud)throw 'old';const v=method==='GET'?await cloud.get():await cloud.put(JSON.parse(body)),c=v.conflict;
   return{ok:!c,status:c?409:200,json:async()=>c||v}};
@@ -447,6 +449,7 @@ me(){
   <div class="sec"><h2>Валюта</h2><div class="chips" role="group" aria-label="Валюта">${Object.entries(CUR).map(([k,l])=>`<button data-act="setCur" data-v="${k}" aria-pressed="${db.set.cur===k}" aria-label="${CNAME[k]}" title="${CNAME[k]}">${l}</button>`).join('')}</div><small>${CNAME[db.set.cur]}. Меняется только знак, суммы по курсу не пересчитываются.</small></div>
   <div class="sec"><h2>Тема</h2><div class="chips" role="group" aria-label="Тема">${[['auto',tg?'Как в Telegram':'Как в телефоне'],['light','Светлая'],['dark','Тёмная']].map(([k,l])=>`<button data-act="theme" data-v="${k}" aria-pressed="${(db.set.theme||'auto')===k}">${l}</button>`).join('')}</div><h2>Цвет</h2><div class="chips" role="group" aria-label="Цвет">${[['cherry','Вишня','#b80f3d'],['blue','Черника','#1d56b8'],['yellow','Лимон','#e0a100'],['green','Фисташка','#1f7a45']].map(([k,l,h])=>`<button data-act="color" data-v="${k}" aria-pressed="${(db.set.color||'cherry')===k}"><em style="background:${h}"></em>${l}</button>`).join('')}</div></div>
   <div class="sec"><h2>Настройки</h2><div>${go('open','settings','Налог, ставка за час, предоплата',`Налог ${nf(num(db.set.tax))}%${num(db.set.rate)?`, ${esc(plain(num(db.set.rate)))} в час`:''}`)}${go('open','cash','Исправить, сколько у меня денег')}${go('open','intro','Как пользоваться приложением')}</div></div>
+  ${HELP?`<div class="sec"><h2>Помощь</h2><div>${go('help','','Написать нам','Что-то не работает, непонятно или не хватает')}</div></div>`:''}
   <div class="sec"><details><summary>Резервная копия</summary><div style="display:grid;gap:12px"><p>Скопируйте и отправьте себе в «Избранное». Если данные пропадут, вставьте текст сюда.</p><button class="btn alt" data-act="backup">Скопировать копию</button><label class="f">Текст копии<span class="inp"><input id="f-restore" type="text" autocomplete="off"></span></label><button class="btn alt" data-act="restore" data-sure="1">Восстановить из копии</button><small>Нынешние данные заменятся.</small></div></details>${del('wipe','Стереть все данные')}<small>${window.SERVER?'Данные хранятся на сервере приложения.':tg?'Данные хранятся в облаке вашего Telegram и открываются с любого вашего устройства.':'Демо: данные хранятся в этом браузере.'} Версия ${VER}</small></div>`;
 }};
 
@@ -711,6 +714,7 @@ function readSizes(d){
     return{sizes:[],price:num(d.price)};
 }
 const A={
+help(){const u=`https://t.me/${HELP}?direct`;try{if(tg?.openTelegramLink)return tg.openTelegramLink(u)}catch{}window.open(u,'_blank','noopener')},
   boot,back,stay:()=>{$('#ask').hidden=true},leave:()=>pop(),tab:e=>{$('#toast').textContent='';tab=e.v;tabY=0;doneN=10;draw()},moreDone:()=>{doneN+=30;draw(1)},open:e=>open(e.v,e.id),
   introNext(){const d=top().d,m=$('[data-slides]');if(d.i<2)m.scrollTo({left:m.clientWidth*(d.i+1),behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});else A.introEnd()},
   introEnd(){pop()},
