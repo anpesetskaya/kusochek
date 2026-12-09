@@ -41,6 +41,9 @@ main{flex:1;overflow-y:auto;overscroll-behavior:contain}
 .btn:active,.row:active{opacity:.7}
 .ic:disabled{visibility:hidden}.two .btn{padding-inline:8px;font-size:15px}
 .link{border:0;background:none;color:var(--ct);font-weight:700;min-height:44px;padding:0;text-align:left}
+.hq{display:flex;align-items:center;gap:10px;min-width:0}.hq h1,.hq h2{min-width:0;margin:0}
+.qm{flex:none;width:28px;height:28px;border-radius:50%;border:2px solid currentColor;background:none;color:inherit;opacity:.55;font:800 15px/1 inherit;display:grid;place-items:center;padding:0;cursor:pointer}.qm:active{opacity:1}
+.gd h2{margin-bottom:6px}.gd ul{margin:0;padding-left:20px;display:grid;gap:8px}.gd li{line-height:1.45}
 .ic{width:44px;height:44px;border:0;background:none;display:grid;place-items:center;flex:none;border-radius:12px}
 .ic svg,nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 nav{display:grid;grid-template-columns:repeat(5,1fr);border-top:1px solid var(--line);background:var(--bg);padding:0 10px var(--sb)}.ios nav{padding-inline:20px}
@@ -338,7 +341,7 @@ const local=()=>{try{localStorage.setItem(KEY,JSON.stringify({rev,dirty,sents,ba
 // window.SERVER ставит server.py. Без него данные лежат в облаке Telegram
 // Канал поддержки: ник без @. Если пусто, кнопки в профиле нет
 const HELP='po_kusochku_help';
-const VER='09.12.2026, 8',hasCloud=!!tg?.CloudStorage&&(tg.isVersionAtLeast?.('6.9')??false),cloud=hasCloud?cloudStore(tg.CloudStorage):null;
+const VER='10.12.2026, 9',hasCloud=!!tg?.CloudStorage&&(tg.isVersionAtLeast?.('6.9')??false),cloud=hasCloud?cloudStore(tg.CloudStorage):null;
 const api=window.SERVER?(method,body)=>fetch('/api/state',{method,body,headers:{Authorization:'tma '+tg.initData,'Content-Type':'application/json'}}):async(method,body)=>{
   if(!cloud)throw 'old';const v=method==='GET'?await cloud.get():await cloud.put(JSON.parse(body)),c=v.conflict;
   return{ok:!c,status:c?409:200,json:async()=>c||v}};
@@ -391,6 +394,29 @@ const perHour=(p,h)=>h?`${money(p/h)} за час работы`:'часы не �
 const F=(k,l,v,o={})=>`<label class="f">${l}<span class="inp"><input id="f-${k}" data-k="${k}" value="${esc(o.t?v:inNum(v))}" ${o.t==='date'?'type="date"':o.t?'type="text" maxlength="80" autocomplete="off"':'type="text" inputmode="decimal" autocomplete="off"'} placeholder="${esc(o.p||'')}">${o.u?`<em>${o.u}</em>`:''}</span></label>`;
 const S=(k,l,v,opts)=>`<label class="f">${l}<span class="inp"><select id="f-${k}" data-k="${k}" data-re="1">${opts.map(o=>`<option value="${esc(o[0])}" ${o[0]===v?'selected':''}>${esc(o[1])}</option>`).join('')}</select></span></label>`;
 const cur=()=>CUR[db.set.cur];
+// Подсказки по экранам: кнопка «?» в шапке каждой вкладки
+const GUIDE={
+money:['Деньги',[
+ ['Что здесь',['«Сколько можно взять себе» — деньги, которые можно потратить без риска. Из того, что у вас есть, мы вычитаем продукты на заказы, которые ещё не закуплены, и налог.','«Заработали за месяц» растёт, когда вы отдаёте заказ. Пока торт не отдан, это ещё не заработок.','«Скоро отдавать» — заказы на сегодня и завтра, а также просроченные. Нажмите, чтобы перейти к ним.']],
+ ['Как пользоваться',['Купили продукты или упаковку — «Записать расход». Если покупка для конкретного заказа, отметьте его, и резерв на этот заказ снимется.','Новый заказ можно записать прямо отсюда.','Если сумма не совпадает с тем, что у вас на карте и в кошельке, поправьте её: «Профиль → Исправить, сколько у меня денег».']],
+ ['Нюансы',['Предоплата за неотданный заказ ещё не совсем ваша: если клиент отменит, её, возможно, придётся вернуть.','Налог считается по ставке из настроек. Если не платите налог, поставьте 0.','Сумма — это не прибыль, а свободные деньги. Прибыль по месяцам открывается по строке «Заработали».']]]],
+orders:['Заказы',[
+ ['Что здесь',['«В работе» — заказы, которые ещё не отдали. «Ждём доплату» — отдали, но заплатили не всё. Ниже — отданные.','«Ближайшие две недели» — сколько заказов на каждый день. Нажмите на день, чтобы увидеть только его заказы.']],
+ ['Как пользоваться',['«Новый»: клиент, рецепт и размер, дата, предоплата. Сумма подставится из прайса.','Торт готов — нажмите кружок слева. Отдали — откройте заказ и нажмите «Отдала заказ». Если оплата пришла не вся, выберите «Отдала, оплатят позже».','В заказе есть «Добавить в календарь»: поставьте там напоминание за день.','Клиент отменил — в заказе «Клиент отменил», и выберите, что делать с предоплатой.']],
+ ['Нюансы',['Если поправить сумму заказа руками, она больше не пересчитывается от веса.','Сколько заказов в день вы успеваете, укажите в «Профиль → Настройки». Тогда перегруженные дни станут красными.','Пока продукты на заказ не куплены, их стоимость держится в резерве на экране «Деньги».']]]],
+recipes:['Рецепты и прайс',[
+ ['Что здесь',['Все ваши изделия с ценой, себестоимостью и тем, сколько остаётся вам.','Прайс по размерам: бенто, 1 кг, 2 кг и так далее.']],
+ ['Как пользоваться',['«Добавить»: выберите изделие, впишите цены по размерам. Состав и цены продуктов подставим сами, вы только поправите граммы.','Несколько вкусов с одной ценой — добавьте их как вкусы. Цена у них общая, а состав и прибыль у каждого свои.','Укажите, сколько часов уходит на изделие, — увидите, сколько выходит за час.','«Скопировать прайс клиенту» — готовый текст для переписки.']],
+ ['Нюансы',['Пока в рецепте написано «Пока примерно», часть цен продуктов наши, средние. Поправьте цены на свои — станет точно.','Если больший размер выходит дешевле меньшего, приложение предупредит.','Ставку за час, с которой сравнивать заработок, задайте в «Профиль → Настройки».']]]],
+goods:['Продукты',[
+ ['Что здесь',['«Цены продуктов» — всё, из чего вы печёте, и упаковка: коробки, подложки, ленты.','«Что купить» — список покупок на заказы, которые ещё в работе.']],
+ ['Как пользоваться',['Подорожало масло — поменяйте его цену здесь, и все рецепты пересчитаются сами.','Цену пишите за упаковку, как в магазине: например, 200 г за 5,16.','В «Что купить» отмечайте купленное галочкой.']],
+ ['Нюансы',['Упаковку тоже заведите здесь, иначе её не будет в себестоимости.','Если продукт есть в нескольких рецептах, новая цена попадёт во все.']]]],
+me:['Профиль',[
+ ['Что здесь',['Сколько заработали за всё время и разбивка по месяцам.','Настройки: налог, ставка за час, обычная предоплата, сколько заказов в день успеваете.','Тема, цвет, валюта, резервная копия, «Написать нам».']],
+ ['Как пользоваться',['«По месяцам» — сколько заработали в каждом месяце и куда ушли деньги.','«Как пользоваться приложением» — короткие вводные слайды.','Что-то не работает или непонятно — «Написать нам», ответим в Telegram.']],
+ ['Нюансы',['Данные хранятся в облаке вашего Telegram и открываются с любого вашего устройства. Очистка кэша их не сотрёт.','Раз в месяц сохраняйте резервную копию файлом, например на Google Диск.','Валюта меняет только значок, суммы не пересчитываются.']]]]};
+const helpIn=h=>h.replace(/<(h1|h2)>([\s\S]*?)<\/\1>/,(m,k,t)=>`<span class="hq"><${k}>${t}</${k}><button class="qm" data-act="open" data-v="guide" data-id="${tab}" aria-label="Как работает этот экран">?</button></span>`);
 const head=(t,s='')=>`<div class="top"><div class="bar" style="justify-content:flex-start"><button class="ic" data-act="back" aria-label="Назад" style="margin-left:-12px">${svg('back')}</button><h1>${t}</h1></div>${s}</div>`;
 const form=(h,b,f)=>`<main>${h}${b}</main><div class="foot">${f}</div>`;
 const del=(a,t='Удалить')=>`<button class="link" data-act="${a}" data-sure="1">${t}</button>`;
@@ -553,6 +579,9 @@ intro:{
     db.set.cur=keep;
     return `<main class="slides" data-slides tabindex="0" aria-label="Знакомство с приложением">${t.map((x,i)=>`<section><div class="pic">${pics[i]}</div><h1>${x[0]}</h1><p>${x[1]}</p></section>`).join('')}</main><div class="foot"><div class="dots" aria-hidden="true">${t.map((_,i)=>`<i class="${i===d.i?'on':''}"></i>`).join('')}</div><button class="btn" data-act="introNext">${d.i<2?'Дальше':fresh()?'Начать':'Понятно'}</button><button class="link" data-act="introEnd" style="text-align:center">${fresh()?'Пропустить':'Закрыть'}</button></div>`;
   }},
+guide:{
+  init:id=>({t:GUIDE[id]?id:'money'}),live:()=>'',
+  html(d){const [t,parts]=GUIDE[d.t];return form(head(t),`<div class="gd">${parts.map(([h,l])=>`<div class="sec"><h2>${h}</h2><ul>${l.map(x=>`<li>${x}</li>`).join('')}</ul></div>`).join('')}</div>`,'<button class="btn" data-act="back">Понятно</button>')}},
 stats:{
   init:()=>({p:'year'}),live:()=>'',
   html(d){
@@ -688,7 +717,7 @@ settings:{
 const top=()=>stack.at(-1);
 function draw(keep){
   theme();const m=$('main'),y=keep&&m?m.scrollTop:0,v=top();
-  $('#view').innerHTML=v?V[v.n].html(v.d):`<main>${T[tab]()}</main><nav aria-label="Разделы">${[['money','Деньги'],['orders','Заказы'],['recipes','Рецепты'],['goods','Продукты'],['me','Профиль']].map(([k,l])=>`<button data-act="tab" data-v="${k}" ${tab===k?'aria-current="page"':''}>${svg(k)}${l}</button>`).join('')}</nav>`;
+  $('#view').innerHTML=v?V[v.n].html(v.d):`<main>${helpIn(T[tab]())}</main><nav aria-label="Разделы">${[['money','Деньги'],['orders','Заказы'],['recipes','Рецепты'],['goods','Продукты'],['me','Профиль']].map(([k,l])=>`<button data-act="tab" data-v="${k}" ${tab===k?'aria-current="page"':''}>${svg(k)}${l}</button>`).join('')}</nav>`;
   $('main').scrollTop=y;
   if(tg&&!v)try{tg.disableClosingConfirmation()}catch{}
   if(tg)v&&!((v.n==='intro'||v.n==='start'&&!v.d.step)&&fresh())?tg.BackButton.show():tg.BackButton.hide();
